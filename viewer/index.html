@@ -151,6 +151,20 @@ function splitter(onMessage) {
 }
 // logical frames between two frame numbers (14 bit, wrapping), 1..16
 function framesBetween(a, b) { const d = (b - a) & 16383; return Math.min(16, Math.max(1, d)); }
+// a state between two received ones (t 0..1): numbers glide (phases, angles and hue the short way round the circle),
+// choices and switches stay those of a until b is reached
+const WRAPS = new Set(["angle0", "angle1", "angle2", "phase0", "phase1", "phase2", "hue", "warp_ph"]);
+function blend(a, b, t) {
+  const s = {};
+  for (const [name, lo] of FIELDS) {
+    if (lo === undefined) { s[name] = t >= 1 ? b[name] : a[name]; continue; }
+    let d = b[name] - a[name];
+    if (WRAPS.has(name)) { d -= Math.round(d); const v = a[name] + d * t; s[name] = v - Math.floor(v); }
+    else s[name] = a[name] + d * t;
+  }
+  s.clear = 0;
+  return s;
+}
 // ------------------------------------------------------------------------------------ DECODER END
 
 // --- the synth in GLSL: pf_synth.c's pf_synth_frame, per pixel -------------------------------------------
@@ -273,7 +287,7 @@ void main() {
   const $ = (id) => document.getElementById(id), body = document.body, cv = $("cv");
   const gl = cv.getContext("webgl2", { antialias: false, depth: false, preserveDrawingBuffer: false, powerPreference: "high-performance" });
   let midi = null, outs = [], firmware = "", lastNames = "", helloTimer = 0, square = false, crt = true, lofi = false;
-  let st = null, stFrame = -1, pending = 0, lastPacket = -1e9, packets = 0, pps = 0, frames = 0, fps = 0, badVersion = 0;
+  let st = null, stFrame = -1, lastPacket = -1e9, packets = 0, pps = 0, frames = 0, fps = 0, badVersion = 0;
   let clearNext = true;
   try { square = localStorage.phSquare === "1"; crt = localStorage.phCrt !== "0"; lofi = localStorage.phLofi === "1" || location.hash === "#lofi"; } catch (e) {}
 
@@ -359,7 +373,7 @@ void main() {
   }
 
   function step(s, n) {                // one synth pass covering n logical frames (pf_synth_frame)
-    const u = synth.u, f = Math.min(16, Math.max(1, n)), TAU = 2 * Math.PI;
+    const u = synth.u, f = Math.min(16, Math.max(0.05, n)), TAU = 2 * Math.PI;
     gl.useProgram(synth.p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbos[cur ^ 1]);
     gl.viewport(0, 0, picW, picH);
@@ -424,13 +438,42 @@ void main() {
     return Math.max(1, Math.round(dt * 62.5));
   }
 
-  // ---- the loop: a new state (or the demo) -> one synth pass for all its frames, then the screen
+  // ---- playback: the FM-1 sends a state only after each of its own pictures (maybe 20 a second); the page plays
+  // them a little late, on its own clock, and glides between them, so every screen refresh gets a new picture
+  const FPS = 62.5;                                  // PF_FPS: logical frames a second
+  let q = [], at = 0, gap = 3, playT = 0, startT = 0, run = 0;  // q: { f (frames, unwrapped), s }; at: play position
+  function received(r, fresh) {
+    if (fresh || !q.length) { q = []; run = 0; at = -1; }
+    else run += framesBetween(stFrame, r.frame);
+    if (q.length) gap += 0.1 * (run - q[q.length - 1].f - gap);
+    q.push({ f: run, s: r.s });
+    if (q.length > 64) q.shift();
+  }
+  function playback(now) {                           // -> { s, n } (n frames passed) or null
+    if (!q.length) return null;
+    const dt = Math.min(0.1, Math.max(0, (now - playT) / 1000)), newest = q[q.length - 1].f;
+    playT = now;
+    const want = newest - Math.max(1, gap) - 1;      // one gap behind: there is always a next state to glide to
+    if (at < 0 || Math.abs(want - at) > 30) { at = want; return { s: q[0].s, n: 1, jump: true }; }
+    const was = at;
+    at = Math.min(newest, at + dt * FPS * (1 + Math.max(-0.2, Math.min(0.2, (want - at) * 0.05))));
+    while (q.length > 2 && q[1].f <= at) {
+      q.shift();
+      if (q[0].s.clear) clearNext = true;
+    }
+    const a = q[0], b = q[1] || a;
+    const t = b.f > a.f ? Math.max(0, Math.min(1, (at - a.f) / (b.f - a.f))) : 1;
+    return { s: blend(a.s, b.s, t), n: at - was };
+  }
+
+  // ---- the loop: the state of this moment (or the demo) -> one synth pass, then the screen
   function draw(now) {
     if (gl) {
       fit();
       if (live() && st) {
-        if (pending) { step(st, pending); pending = 0; frames++; }
-        present(st);
+        const p = playback(now);
+        if (p && p.n > 0.01) { step(p.s, p.n); frames++; }
+        if (p) present(p.s);
       } else if (!live()) {
         step(demo, demoTick(now)); frames++;
         present(demo);
@@ -447,9 +490,9 @@ void main() {
     if (r.info !== undefined) { firmware = r.info; status(); return; }
     if (r.version !== undefined) { badVersion = r.version; status(); return; }
     badVersion = 0;
-    if (!live()) clearNext = true;                  // a fresh start: no stale demo trails
-    pending += stFrame < 0 || !live() ? 1 : framesBetween(stFrame, r.frame);
-    if (pending > 16) pending = 16;
+    const fresh = stFrame < 0 || !live();
+    if (fresh) clearNext = true;                    // a fresh start: no stale demo trails
+    received(r, fresh);
     st = r.s; stFrame = r.frame; lastPacket = performance.now(); packets++;
   });
 
