@@ -19,12 +19,14 @@ FIELDS.forEach(([name], i) => check(Math.abs(r.s[name] - want.fields[i]) < 1e-4,
 const other = Uint8Array.from(bytes); other[5] = 9;
 check(decode(other).version === 9, "an unknown format version");
 check(framesBetween(16383, 1) === 2 && framesBetween(5, 5) === 1 && framesBetween(0, 900) === 16, "frames between");
-{ // gliding between two states: the short way round for phases, choices switch at the end
-  const a = { ...r.s, phase0: 0.95, hue: 0.1, freq0: 2, mix: 1, clear: 1 }, b = { ...r.s, phase0: 0.05, hue: 0.3, freq0: 4, mix: 3 };
+{ // gliding between two states: numbers and the time glide, choices and flags switch at the end
+  const a = { ...r.s, xa: 0.2, tt: 100, scan: 1, clr: 1 }, b = { ...r.s, xa: 0.6, tt: 100.5, scan: 3, clr: 0 };
   const m = blend(a, b, 0.5), e = blend(a, b, 1);
-  check(Math.abs(m.phase0) < 1e-9 || Math.abs(m.phase0 - 1) < 1e-9, "phase the short way: " + m.phase0);
-  check(Math.abs(m.hue - 0.2) < 1e-9 && Math.abs(m.freq0 - 3) < 1e-9, "numbers glide");
-  check(m.mix === 1 && e.mix === 3 && m.clear === 0, "choices at the end, no clear while gliding");
+  check(Math.abs(m.xa - 0.4) < 1e-9 && Math.abs(m.tt - 100.25) < 1e-9, "numbers and the time glide");
+  check(m.scan === 1 && e.scan === 3 && m.clr === 0, "choices at the end, no clear while gliding");
+  const j = blend(a, { ...b, tt: 3 }, 0.5);
+  check(j.tt === 100, "a jump in time (a new scene) does not glide");
 }
+check(Math.abs(r.s.tt - (r.s.tt_hi * 16 + r.s.tt_lo)) < 1e-9 && r.s.tt_hi === 37, "the time from its two parts");
 console.log(fails ? fails + " failed" : "phosphor viewer: ok");
 process.exit(fails ? 1 : 0);

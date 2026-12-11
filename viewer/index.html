@@ -6,10 +6,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#000000">
 <title>Phosphor FM: HD output</title>
-<meta name="description" content="The HD video output of Phosphor FM, the video synthesizer for the M-VAVE FM-1.">
+<meta name="description" content="The HD output of Phosphor FM, the beam synthesizer for the M-VAVE FM-1: a simulated electron beam on a glowing phosphor tube.">
 <style>
   /* Phosphor FM's output. The picture, edge to edge, on black; around it only what a CRT would glow with:
-   * P1 phosphor green, a soft bloom, scanlines over the controls. The controls step aside while it plays. */
+   * P31 phosphor green, a soft bloom, scanlines over the controls. The controls step aside while it plays. */
   :root { --g: #7CFFA0; --g2: #2BFF6A; --dim: rgba(124, 255, 160, .55); --faint: rgba(124, 255, 160, .18);
     --glow: 0 0 6px rgba(43, 255, 106, .65), 0 0 18px rgba(43, 255, 106, .25); color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -25,7 +25,7 @@
   #intro { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; transition: opacity .5s; }
   body.live #intro, body.hide #intro { opacity: 0; pointer-events: none; }
   #tube { position: relative; width: min(560px, 100%); padding: clamp(22px, 5vmin, 40px);
-    background: radial-gradient(120% 90% at 50% 40%, rgba(8, 34, 16, .9), rgba(0, 0, 0, .92) 70%);
+    background: radial-gradient(120% 90% at 50% 40%, rgba(4, 22, 10, .72), rgba(0, 0, 0, .84) 70%);
     border: 1px solid var(--faint); border-radius: 18px / 22px;
     box-shadow: inset 0 0 60px rgba(43, 255, 106, .08), 0 0 0 6px #050805, 0 0 0 7px var(--faint); }
   #word { margin: 0; font-size: clamp(30px, 8vmin, 54px); line-height: 1; font-weight: 800; letter-spacing: .14em;
@@ -70,14 +70,14 @@
 <canvas id="cv"></canvas>
 <div id="intro"><div id="tube">
   <h1 id="word">PHOSPHOR<span> FM</span></h1>
-  <p id="sub">VIDEO SYNTHESIZER · HD OUTPUT</p>
+  <p id="sub">BEAM SYNTHESIZER · HD OUTPUT</p>
   <ol id="steps">
     <li><b>01</b>FM-1 with Phosphor FM on USB. For a monitor: a USB-C hub with HDMI.</li>
     <li><b>02</b>iPad: this page in the MIDIWeb Browser app. Mac: Chrome or Edge.</li>
     <li><b>03</b>CONNECT, allow MIDI with SysEx, then FULL.</li>
   </ol>
   <button id="connect">CONNECT</button>
-  <p id="note">Until the FM-1 streams: a demo picture.</p>
+  <p id="note">Until the FM-1 streams: its eight scenes, as a demo.</p>
   <div class="scan"></div>
 </div></div>
 <div id="ui">
@@ -85,40 +85,52 @@
   <button id="reconnect">CONNECT</button>
   <button id="full">FULL</button>
   <button id="square" aria-pressed="false" title="the FM-1's square picture, or the whole screen">SQUARE</button>
-  <button id="crt" aria-pressed="true" title="scanlines as the FM-1 sets them">CRT</button>
+  <button id="crt" aria-pressed="true" title="the FM-1's scanlines on the glass">CRT</button>
   <button id="lofi" aria-pressed="false" title="the FM-1's own picture: 120 pixels, hard edges">LO-FI</button>
   <span id="status"><span id="statustext">DEMO</span><span id="lamp"></span></span>
 </div>
 <script>
 "use strict";
-/* Phosphor FM HD output. The FM-1 sends its synth state every logical frame (62.5 a second) as SysEx over USB-MIDI;
- * this page renders the same signal path in WebGL at the screen's resolution. The maths follows phosphor-fm's
- * app/pf_synth.c line by line (keep them in step; PF_PACK_VERSION guards the format).
+/* Phosphor FM HD output. The FM-1 draws with a simulated electron beam (app/pf_synth.c) and sends the beam engine's
+ * state every logical frame (62.5 a second) as SysEx over USB-MIDI; this page draws the same beam, on the same
+ * phosphor, at the screen's resolution in WebGL2. The engine follows pf_synth.c and viewer/beam.html line by line
+ * (keep them in step; PF_PACK_VERSION guards the format).
  *   hello   F0 7D 'F' 'S' 30 F7   about once a second; the FM-1 streams for 3 s after each
- *   state   F0 7D 'F' 'S' 32 ver f_lo f_hi {v_lo v_hi} x 46 F7
+ *   state   F0 7D 'F' 'S' 32 ver f_lo f_hi {v_lo v_hi} x 92 F7
  *   name    F0 7D 'F' 'L' 01 F7 -> F0 7D 'F' 'L' 01 name 00 F7
  * GPL-3.0-only. */
 
 // --- decoder (pure; tested by test-params.mjs) ------------------------------------------------ DECODER BEGIN
-const PACK_VERSION = 1;
+const PACK_VERSION = 2;
 const HELLO = [0xF0, 0x7D, 0x46, 0x53, 0x30, 0xF7];
 const ASK_INFO = [0xF0, 0x7D, 0x46, 0x4C, 0x01, 0xF7];
-// pf_synth.c FIELDS, in order: [name, lo, hi] (no range: a byte)
-const FIELDS = [
-  ["shape0"], ["shape1"], ["shape2"], ["geom0"], ["geom1"], ["geom2"],
-  ["freq0", 0, 48], ["freq1", 0, 48], ["freq2", 0, 48],
-  ["angle0", 0, 1], ["angle1", 0, 1], ["angle2", 0, 1],
-  ["phase0", 0, 1], ["phase1", 0, 1], ["phase2", 0, 1],
-  ["mod0", 0, 1], ["mod1", 0, 1], ["mod2", 0, 1],
-  ["level0", 0, 1], ["level1", 0, 1], ["level2", 0, 1],
-  ["width0", 0, 1], ["width1", 0, 1], ["width2", 0, 1],
-  ["mix"], ["poster"], ["contrast", 0, 4], ["hue", 0, 1], ["spread", 0, 3], ["sat", 0, 1], ["bright", 0, 2],
-  ["fbmode"], ["fb_amt", 0, 1], ["fb_zoom", 0.9, 1.1], ["fb_rot", -0.01, 0.01],
-  ["fb_dx", -0.02, 0.02], ["fb_dy", -0.02, 0.02], ["fb_hue", -0.03, 0.03], ["fb_key", 0, 1],
-  ["sym"], ["scale", 0, 4], ["warp", 0, 1], ["warp_ph", 0, 1], ["scan", 0, 1],
-  ["invert"], ["clear"],
+// the patch, as pf_synth.h's PF_PARAMS: [id, page, group, label, lo, hi, default, (choices | 1: whole numbers)]
+const SH = ["SIN", "TRI", "SAW", "SQR", "AUDIO"];
+const DEF = [
+  ["xs", "OSC", "X", "SHAPE", 0, 4, 0, SH], ["xr", "OSC", "X", "RATIO", 1, 9, 3, 1], ["xd", "OSC", "X", "DRIFT", -1, 1, 0.1], ["xf", "OSC", "X", "FM", 0, 1, 0], ["xa", "OSC", "X", "LEVEL", 0, 1, 0.8],
+  ["ys", "OSC", "Y", "SHAPE", 0, 4, 0, SH], ["yr", "OSC", "Y", "RATIO", 1, 9, 2, 1], ["yd", "OSC", "Y", "DRIFT", -1, 1, 0], ["yf", "OSC", "Y", "FM", 0, 1, 0], ["ya", "OSC", "Y", "LEVEL", 0, 1, 0.7],
+  ["zs", "OSC", "Z", "SHAPE", 0, 4, 3, SH], ["zr", "OSC", "Z", "RATIO", 1, 96, 24, 1], ["zd", "OSC", "Z", "DRIFT", -1, 1, 0.2], ["zw", "OSC", "Z", "DUTY", 0, 1, 0.5], ["zg", "OSC", "Z", "GATE", 0, 1, 0],
+  ["ms", "OSC", "MOD", "SHAPE", 0, 4, 0, SH], ["mr", "OSC", "MOD", "RATIO", 1, 9, 1, 1], ["md", "OSC", "MOD", "DRIFT", -1, 1, 0.15], ["ma", "OSC", "MOD", "DEPTH", 0, 1, 0.4],
+  ["scan", "SCAN", "SCAN", "MODE", 0, 3, 0, ["VECTOR", "RASTER", "POLAR", "GRID"]], ["lines", "SCAN", "SCAN", "LINES", 4, 72, 30, 1],
+  ["disp", "SCAN", "FIELD", "BEND", 0, 1, 0], ["zmod", "SCAN", "FIELD", "LIGHT", 0, 1, 0], ["fg", "SCAN", "FIELD", "GEOMETRY", 0, 3, 1, ["LINES", "RINGS", "SPOKES", "CHECKER"]],
+  ["ff", "SCAN", "FIELD", "FREQ", 0, 1, 0.4], ["fs", "SCAN", "FIELD", "SPEED", -1, 1, 0.3], ["fw", "SCAN", "FIELD", "WARP", 0, 1, 0.2],
+  ["sym", "SHAPE", "COPIES", "SYMMETRY", 1, 8, 1, 1], ["mir", "SHAPE", "COPIES", "MIRROR", 0, 1, 0, ["OFF", "ON"]], ["echo", "SHAPE", "COPIES", "ECHOES", 0, 4, 0, 1], ["edel", "SHAPE", "COPIES", "ECHO TIME", 0, 1, 0.3],
+  ["tilt", "SHAPE", "SPACE", "TILT", -1, 1, 0], ["rx", "SHAPE", "SPACE", "TURN X", -1, 1, 0.15], ["ry", "SHAPE", "SPACE", "TURN Y", -1, 1, 0.2], ["persp", "SHAPE", "SPACE", "DEPTH", 0, 1, 0.5], ["size", "SHAPE", "SPACE", "SIZE", 0.2, 1.3, 0.85],
+  ["fbm", "FEEDBACK", "FEEDBACK", "AMOUNT", 0, 1, 0], ["fbz", "FEEDBACK", "FEEDBACK", "ZOOM", -1, 1, 0.3], ["fbr", "FEEDBACK", "FEEDBACK", "TURN", -1, 1, 0.1],
+  ["fbx", "FEEDBACK", "FEEDBACK", "SHIFT X", -1, 1, 0], ["fby", "FEEDBACK", "FEEDBACK", "SHIFT Y", -1, 1, 0],
+  ["tube", "TUBE", "TUBE", "PHOSPHOR", 0, 3, 1, ["P31", "P7", "P4", "P22"]], ["persist", "TUBE", "TUBE", "PERSIST", 0, 1, 0.5], ["focus", "TUBE", "TUBE", "FOCUS", 0, 1, 0.3],
+  ["gain", "TUBE", "TUBE", "GAIN", 0, 1, 0.55], ["yoke", "TUBE", "TUBE", "YOKE", 0, 1, 0.4], ["sag", "TUBE", "TUBE", "SAG", 0, 1, 0.4], ["burn", "TUBE", "TUBE", "BURN", 0, 1, 0.2],
+  ["glass", "TUBE", "TUBE", "GLASS", 0, 1, 0.5], ["speed", "TUBE", "PLAY", "SPEED", 0, 1, 0.5], ["react", "TUBE", "PLAY", "REACT", 0, 1, 0.5],
 ];
-// one whole message -> { frame, s } (the state), { info }, { version } (a format this page does not know), or null
+// pf_synth.c's FIELDS, in order: [name, lo, hi] (no range: a byte): the patch (choices and whole numbers as bytes),
+// the time (whole 16 s blocks, then the rest), the input, the degauss, the waveform, the flags
+const FIELDS = [
+  ...DEF.map((d) => d[7] !== undefined ? [d[0]] : [d[0], d[4], d[5]]),
+  ["tt_hi", 0, 16383], ["tt_lo", 0, 16], ["lv", 0, 2], ["hi", 0, 2], ["kick", 0, 1], ["dg", 0, 1.6],
+  ...Array.from({ length: 32 }, (_, i) => ["w" + String(i).padStart(2, "0"), -1, 1]),
+  ["inv"], ["clr"], ["blk"],
+];
+// one whole message -> { frame, s } (the state; s.tt the scene's time in seconds), { info }, { version }, or null
 function decode(m) {
   if (m.length < 6 || m[0] !== 0xF0 || m[1] !== 0x7D || m[2] !== 0x46) return null;
   if (m[3] === 0x4C && m[4] === 0x01) {
@@ -134,6 +146,8 @@ function decode(m) {
     const [name, lo, hi] = FIELDS[i], v = m[k] | m[k + 1] << 7;
     s[name] = lo === undefined ? v : lo + (hi - lo) * v / 16383;
   }
+  s.tt_hi = Math.round(s.tt_hi);
+  s.tt = s.tt_hi * 16 + s.tt_lo;
   return { frame: m[6] | m[7] << 7, s };
 }
 // bytes as they arrive (whole messages or pieces) -> whole F0..F7 messages
@@ -151,153 +165,34 @@ function splitter(onMessage) {
 }
 // logical frames between two frame numbers (14 bit, wrapping), 1..16
 function framesBetween(a, b) { const d = (b - a) & 16383; return Math.min(16, Math.max(1, d)); }
-// a state between two received ones (t 0..1): numbers glide (phases, angles and hue the short way round the circle),
-// choices and switches stay those of a until b is reached
-const WRAPS = new Set(["angle0", "angle1", "angle2", "phase0", "phase1", "phase2", "hue", "warp_ph"]);
+// a state between two received ones (t 0..1): numbers glide, the time too (it only runs forward or jumps on a
+// scene change: then no glide); choices, whole numbers and flags stay those of a until b is reached
 function blend(a, b, t) {
   const s = {};
-  for (const [name, lo] of FIELDS) {
-    if (lo === undefined) { s[name] = t >= 1 ? b[name] : a[name]; continue; }
-    let d = b[name] - a[name];
-    if (WRAPS.has(name)) { d -= Math.round(d); const v = a[name] + d * t; s[name] = v - Math.floor(v); }
-    else s[name] = a[name] + d * t;
-  }
-  s.clear = 0;
+  for (const [name, lo] of FIELDS) s[name] = lo === undefined ? (t >= 1 ? b[name] : a[name]) : a[name] + (b[name] - a[name]) * t;
+  const d = b.tt - a.tt;
+  s.tt = d >= 0 && d < 2 ? a.tt + d * t : (t >= 1 ? b.tt : a.tt);
+  s.clr = t >= 1 ? b.clr : 0;
   return s;
 }
 // ------------------------------------------------------------------------------------ DECODER END
 
-// --- the synth in GLSL: pf_synth.c's pf_synth_frame, per pixel -------------------------------------------
-const VERT = `#version 300 es
-in vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }`;
-const SYNTH = `#version 300 es
-precision highp float;
-uniform sampler2D uPrev;
-uniform vec2 uRes;
-uniform int uShape[3], uGeom[3];
-uniform float uFreq[3], uPh[3], uMod[3], uLvl[3], uW[3], uK[3];
-uniform vec2 uDir[3];
-uniform int uMix, uPoster, uFbMode, uSym, uClear;
-uniform float uContrast, uHue, uSpread, uSat, uBright;
-uniform float uZoom, uDecay, uKeep, uKey, uFloor;
-uniform vec2 uRotCS, uShift, uHueCS;
-uniform float uScale, uWarp, uWarpPh;
-out vec4 o;
-const float TAU = 6.28318531;
-float cos01(float x) { return cos(TAU * x); }
-float sin01(float x) { return sin(TAU * x); }
-float atan01(vec2 p) {
-  if (abs(p.x) < 1e-12 && abs(p.y) < 1e-12) return 0.0;
-  float a = atan(p.y, p.x) / TAU;
-  return a < 0.0 ? a + 1.0 : a;
-}
-float wave(int i, float x) {
-  float w = clamp(uW[i], 0.02, 0.98), f = fract(x);
-  float g = f < w ? f * 0.5 / w : 0.5 + (f - w) * 0.5 / (1.0 - w);
-  int sh = uShape[i];
-  if (sh == 0) return 0.5 - 0.5 * cos01(g);
-  if (sh == 1) return 1.0 - abs(2.0 * g - 1.0);
-  if (sh == 2) return g;
-  return g < 0.5 ? 1.0 : 0.0;
-}
-float osc(int i, vec2 p, float r, float a, float m) {
-  float off = uPh[i] + uMod[i] * 2.0 * m;
-  vec2 d = uDir[i];
-  int ge = uGeom[i];
-  if (ge == 0) return wave(i, dot(p, d) * 0.5 * uFreq[i] + off);
-  if (ge == 1) return wave(i, r * 0.5 * uFreq[i] + off);
-  if (ge == 2) return wave(i, (a + uPh[i]) * uK[i] + uMod[i] * 2.0 * m);
-  float u1 = dot(p, d) * 0.5 * uFreq[i], u2 = (p.y * d.x - p.x * d.y) * 0.5 * uFreq[i];
-  return abs(wave(i, u1 + off) - wave(i, u2 + off));
-}
-vec3 hueTurn(vec3 c) {               // around the grey axis, as pf_synth.c's matrix
-  float hc = uHueCS.x, hs = uHueCS.y, k3 = (1.0 - hc) / 3.0, sq = 0.57735027 * hs;
-  return vec3((hc + k3) * c.r + (k3 - sq) * c.g + (k3 + sq) * c.b,
-              (k3 + sq) * c.r + (hc + k3) * c.g + (k3 - sq) * c.b,
-              (k3 - sq) * c.r + (k3 + sq) * c.g + (hc + k3) * c.b);
-}
-void main() {
-  float half_ = 0.5 * min(uRes.x, uRes.y);
-  vec2 p0 = (gl_FragCoord.xy - 0.5 * uRes) / half_, p = p0;
-  // space: symmetry, scale, warp
-  if (uSym == 1 || uSym == 2) p.x = abs(p.x);
-  if (uSym == 2) p.y = abs(p.y);
-  if (uSym == 3) {
-    float rr = length(p), aa = atan01(p) * 6.0;
-    aa = abs(fract(aa) - 0.5) * (1.0 / 6.0);
-    p = rr * vec2(cos01(aa), sin01(aa));
-  }
-  p *= uScale;
-  if (uWarp > 0.0) {
-    float wx = sin01(p.y * 0.75 + uWarpPh), wy = sin01(p.x * 0.75 + uWarpPh + 0.25);
-    p += uWarp * 0.3 * vec2(wx, wy);
-  }
-  float r = length(p), a = atan01(p);
-  // the oscillators: C hears the last picture here, B hears C, A hears B
-  vec3 prev = texture(uPrev, gl_FragCoord.xy / uRes).rgb;
-  float luma = dot(prev, vec3(0.299, 0.587, 0.114));
-  float vC = osc(2, p, r, a, luma * 2.0 - 1.0);
-  float vB = osc(1, p, r, a, vC * 2.0 - 1.0);
-  float vA = osc(0, p, r, a, vB * 2.0 - 1.0);
-  vA *= uLvl[0]; vB *= uLvl[1]; vC *= uLvl[2];
-  if (uMix == 0) luma = vA + vB + vC;
-  else if (uMix == 1) luma = (1.0 - uLvl[0] + vA) * (1.0 - uLvl[1] + vB) * (1.0 - uLvl[2] + vC);
-  else if (uMix == 2) luma = abs(abs(vA - vB) - vC);
-  else luma = max(vA, max(vB, vC));
-  luma = clamp((luma - 0.5) * uContrast + 0.5, 0.0, 1.0);
-  if (uPoster >= 2) {
-    float q = float(uPoster), l = min(floor(luma * q), q - 1.0);
-    luma = l / (q - 1.0);
-  }
-  // the colorizer
-  float t = luma * uSpread + uHue, b = uBright * luma, k = 1.0 - uSat, sat2 = 2.0 * uSat;
-  vec3 col = b * (k + sat2 * (0.5 + 0.5 * vec3(cos01(t), cos01(t + 0.33333333), cos01(t + 0.66666667))));
-  // the feedback
-  vec3 fb = vec3(0.0);
-  if (uClear == 0) {
-    vec2 d = p0 - uShift, q = vec2(d.x * uRotCS.x - d.y * uRotCS.y, d.x * uRotCS.y + d.y * uRotCS.x) / uZoom;
-    vec2 uv = q * half_ / uRes + 0.5;
-    if (uv.x >= 0.0 && uv.y >= 0.0 && uv.x <= 1.0 && uv.y <= 1.0)
-      fb = max(hueTurn(texture(uPrev, uv).rgb) * uDecay - uFloor, 0.0);
-  }
-  float alpha = uKey <= 0.001 ? 1.0 : smoothstep(uKey - 0.04, uKey + 0.04, luma);
-  vec3 v;
-  if (uFbMode == 0) v = max(col * alpha, fb);
-  else if (uFbMode == 1) v = col * alpha + fb;
-  else { float stay = 1.0 - alpha * (1.0 - uKeep); v = fb * stay + col * (1.0 - stay); }
-  o = vec4(clamp(v, 0.0, 1.0), 1.0);
-}`;
-const SHOW = `#version 300 es
-precision highp float;
-uniform sampler2D uPic;
-uniform vec4 uBox;                   // the picture's rectangle on the screen, pixels: x, y, w, h
-uniform float uScan, uLine;
-uniform int uInvert;
-out vec4 o;
-void main() {
-  vec2 uv = (gl_FragCoord.xy - uBox.xy) / uBox.zw;
-  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) { o = vec4(0.0, 0.0, 0.0, 1.0); return; }
-  vec3 c = texture(uPic, uv).rgb;
-  if (mod(floor((gl_FragCoord.y - uBox.y) / uLine), 2.0) == 1.0) c *= 1.0 - 0.65 * uScan;
-  if (uInvert == 1) c = 1.0 - c;
-  o = vec4(c, 1.0);
-}`;
-
+// --- the beam engine: pf_synth.c in WebGL, at the screen's resolution (viewer/beam.html is the same engine with
+// its own controls; keep the three in step) ------------------------------------------------------------------
 {
   const $ = (id) => document.getElementById(id), body = document.body, cv = $("cv");
-  const gl = cv.getContext("webgl2", { antialias: false, depth: false, preserveDrawingBuffer: false, powerPreference: "high-performance" });
+  const gl = cv.getContext("webgl2", { antialias: false, depth: false, alpha: false, premultipliedAlpha: false, powerPreference: "high-performance" });
   let midi = null, outs = [], firmware = "", lastNames = "", helloTimer = 0, square = false, crt = true, lofi = false;
   let st = null, stFrame = -1, lastPacket = -1e9, packets = 0, pps = 0, frames = 0, fps = 0, badVersion = 0;
   let clearNext = true;
   try { square = localStorage.phSquare === "1"; crt = localStorage.phCrt !== "0"; lofi = localStorage.phLofi === "1" || location.hash === "#lofi"; } catch (e) {}
-
   function status() {
     let s;
     if (!gl) s = "NO WEBGL2 HERE";
     else if (badVersion) s = "FIRMWARE SENDS FORMAT " + badVersion + ", THIS PAGE KNOWS " + PACK_VERSION + ": UPDATE ONE OF THEM";
     else if (live()) s = (firmware || "FM-1") + " · " + pps + " STATES/S · " + fps + " FPS · " + cv.width + "×" + cv.height + (lofi ? " · LO-FI" : "");
-    else if (midi) s = (outs.length ? "WAITING FOR PHOSPHOR FM" : "NO FM-1 FOUND") + " · DEMO";
-    else s = "DEMO";
+    else if (midi) s = (outs.length ? "WAITING FOR PHOSPHOR FM" : "NO FM-1 FOUND") + " · DEMO " + DEMO_SCENE();
+    else s = "DEMO · " + DEMO_SCENE();
     $("statustext").textContent = s;
     body.classList.toggle("live", live());
     $("square").setAttribute("aria-pressed", String(square));
@@ -305,136 +200,410 @@ void main() {
     $("lofi").setAttribute("aria-pressed", String(lofi));
   }
   const live = () => performance.now() - lastPacket < 1500;
-
-  // ---- GL: two pictures (the last one feeds the next), the synth pass, the show pass
   if (!gl) { status(); $("note").textContent = "This browser has no WebGL2."; }
-  const half = gl && gl.getExtension("EXT_color_buffer_float");
-  function prog(fs) {
-    const p = gl.createProgram();
-    for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, fs]]) {
-      const sh = gl.createShader(type);
-      gl.shaderSource(sh, src); gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
-      gl.attachShader(p, sh);
+  const FLOAT = gl && !!gl.getExtension("EXT_color_buffer_float");
+  const TAU = Math.PI * 2;
+  function fail(m) { $("note").textContent = m; throw new Error(m); }
+
+  /* ------------------------------------------------------------------ the path (pf_synth.c's trace) */
+  let P = null;                                  // the state being drawn: the patch, tt, lv, hi, kick, dg, w00..w31
+  const MAXPTS = 26000;
+  const tgt = new Float32Array(MAXPTS * 3), pts = new Float32Array(MAXPTS * 4);
+  const beam = { x: 0, y: 0, vx: 0, vy: 0, load: 0 };
+  function wave(f, off) {                        // the input's waveform (32 points from the FM-1), looped
+    const x = f * 32 + off, i = Math.floor(x), t = x - i;
+    return P["w" + String(i % 32).padStart(2, "0")] * (1 - t) + P["w" + String((i + 1) % 32).padStart(2, "0")] * t;
+  }
+  function osc(s, a, off) {
+    const f = a / TAU - Math.floor(a / TAU);
+    switch (s) {
+      case 0: return Math.sin(a);
+      case 1: return f < 0.5 ? 4 * f - 1 : 3 - 4 * f;
+      case 2: return 2 * f - 1;
+      case 3: return f < 0.5 ? 1 : -1;
+      default: return wave(f, off);
     }
-    gl.bindAttribLocation(p, 0, "a");
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  }
+  function field(x, y, t) {
+    const fr = 2 + P.ff * 14, w = P.fw;
+    const wx = x + w * 0.35 * Math.sin(y * 3.1 + t * 0.7), wy = y + w * 0.35 * Math.sin(x * 2.7 - t * 0.6);
+    let v;
+    switch (P.fg) {
+      case 0: v = Math.sin(fr * (wx * 0.8 + wy * 0.6) + t * 2.2); break;
+      case 1: v = Math.sin(fr * Math.hypot(wx, wy) - t * 2.5); break;
+      case 2: v = Math.sin(Math.round(fr / 2) * Math.atan2(wy, wx) + t * 1.6 + Math.hypot(wx, wy) * 2); break;
+      default: v = Math.sin(fr * 0.7 * wx + t) * Math.sin(fr * 0.7 * wy - t * 0.8);
+    }
+    return 0.5 + 0.5 * v;
+  }
+  function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+  function trace(n, cnt, tt, bright, copyAng, mirror) {
+    const kickR = P.react * P.kick, levR = P.react * P.lv, dispK = P.disp * (1 + levR * 1.2 + kickR * 0.8);
+    const phX = TAU * P.xd * tt * 0.25, phY = TAU * P.yd * tt * 0.25, phZ = TAU * P.zd * tt * 0.5, phM = TAU * P.md * tt * 0.25;
+    const ft = tt * P.fs * 1.5, xr = Math.round(P.xr), yr = Math.round(P.yr), mr = Math.round(P.mr);
+    const a3 = P.tilt * 1.1 + TAU * P.rx * tt * 0.05, b3 = TAU * P.ry * tt * 0.05, per = P.persp;
+    const cA = Math.cos(a3), sA = Math.sin(a3), cB = Math.cos(b3), sB = Math.sin(b3);
+    const sz = P.size * (1 + kickR * 0.12), ca = Math.cos(copyAng), sa = Math.sin(copyAng);
+    const gate = (u) => P.zg > 0 ? 1 - P.zg * (1 - smooth(P.zw - 0.06, P.zw + 0.06, 0.5 + 0.5 * osc(P.zs, TAU * Math.round(P.zr) * u + phZ, 7))) : 1;
+    const out = (x, y, z, depth) => {
+      const y1 = cA * y - sA * depth, z1 = sA * y + cA * depth;
+      let X = cB * x + sB * z1, Y = y1; const Z = -sB * x + cB * z1, k = 1 / (1 + per * 0.55 * Z);
+      X *= k * sz; Y *= k * sz;
+      if (mirror) X = -X;
+      if (n < MAXPTS) { tgt[n * 3] = ca * X - sa * Y; tgt[n * 3 + 1] = sa * X + ca * Y; tgt[n * 3 + 2] = Math.max(0, z) * bright * (0.6 + 0.4 * k); n++; }
+    };
+    const blank = () => { if (n > 0 && n < MAXPTS) { tgt[n * 3] = tgt[n * 3 - 3]; tgt[n * 3 + 1] = tgt[n * 3 - 2]; tgt[n * 3 + 2] = 0; n++; } };
+    const M = (u) => osc(P.ms, TAU * mr * u + phM, 3);
+    if (P.scan === 0) {                           // VECTOR
+      for (let i = 0; i <= cnt; i++) {
+        const u = i / cnt, m = M(u);
+        let x = P.xa * osc(P.xs, TAU * xr * u + phX + P.xf * 4 * m, 0), y = P.ya * osc(P.ys, TAU * yr * u + phY + P.yf * 4 * m, 5);
+        let z = gate(u);
+        if (P.disp > 0 || P.zmod > 0) { const f = field(x, y, ft), r = 1 + dispK * 0.5 * (f - 0.5); x *= r; y *= r; z *= 1 - P.zmod + P.zmod * f; }
+        out(x, y, z, P.ma * m * 0.7);
+      }
+    } else if (P.scan === 1 || P.scan === 3) {    // RASTER, GRID
+      const L = Math.round(P.lines), passes = P.scan === 3 ? 2 : 1, per1 = Math.max(8, Math.floor(cnt / (L * passes)));
+      for (let pass = 0; pass < passes; pass++)
+        for (let j = 0; j < L; j++) {
+          const yl = 1 - 2 * (j + 0.5) / L, shift = P.xa * 0.15 * osc(P.xs, TAU * xr * j / L + phX, 0);
+          for (let i = 0; i < per1; i++) {
+            const u = i / (per1 - 1), xl = 2 * u - 1 + shift, px = pass ? yl : xl, py = pass ? xl : yl;
+            const f = field(px, py, ft), m = M(u);
+            const w = P.ya * 0.25 * osc(P.ys, TAU * yr * u + phY + P.yf * 4 * m, 5);
+            const lift = dispK * 0.35 * (f - 0.5) + w, z = gate(u) * (1 - P.zmod + P.zmod * f);
+            if (pass) out(px + lift, py, z, P.ma * m * 0.5); else out(px, py + lift, z, P.ma * m * 0.5 + lift * P.tilt * 1.5);
+          }
+          blank();
+        }
+    } else {                                      // POLAR
+      const L = Math.max(2, Math.round(P.lines * 0.5));
+      for (let i = 0; i <= cnt; i++) {
+        const u = i / cnt, th = TAU * L * u, m = M(u);
+        const r = (0.05 + u * 0.92) * (1 + P.xa * 0.25 * osc(P.xs, xr * th + phX + P.xf * 4 * m, 0));
+        const t2 = th + P.ya * 0.6 * osc(P.ys, TAU * yr * u + phY, 5);
+        const x = r * Math.cos(t2), y = r * Math.sin(t2), f = field(x, y, ft), rr = 1 + dispK * 0.25 * (f - 0.5);
+        out(x * rr, y * rr, gate(u) * (1 - P.zmod + P.zmod * f), P.ma * m * 0.6);
+      }
+    }
+    blank();
+    return n;
+  }
+  function path() {
+    const sym = Math.max(1, Math.round(P.sym)), mir = P.mir ? 2 : 1, ech = Math.round(P.echo);
+    const copies = sym * mir * (ech + 1), cnt = Math.max(200, Math.floor(15000 / copies));
+    let n = 0;
+    for (let e = ech; e >= 0; e--)
+      for (let s = 0; s < sym; s++)
+        for (let m = 0; m < mir; m++) n = trace(n, cnt, P.tt - e * P.edel * 0.6, Math.pow(0.6, e), TAU * s / sym, m === 1);
+    return n;
+  }
+  const EXG = 40, exCount = new Uint16Array(EXG * EXG);
+  let exK = 1, dgT = 0;
+  function exposure(n) {
+    exCount.fill(0);
     for (let i = 0; i < n; i++) {
-      const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, "");
-      u[name] = gl.getUniformLocation(p, name);
+      if (tgt[i * 3 + 2] <= 0) continue;
+      const gx = Math.floor((tgt[i * 3] * 0.5 + 0.5) * EXG), gy = Math.floor((tgt[i * 3 + 1] * 0.5 + 0.5) * EXG);
+      if (gx >= 0 && gy >= 0 && gx < EXG && gy < EXG) exCount[gy * EXG + gx]++;
     }
+    const nz = []; for (let i = 0; i < exCount.length; i++) if (exCount[i]) nz.push(exCount[i]);
+    if (!nz.length) return;
+    nz.sort((a, b) => a - b);
+    exK += (Math.max(0.12, Math.min(1, 110 / nz[Math.floor(nz.length * 0.9)])) - exK) * 0.15;
+  }
+  function deflect(n) {
+    exposure(n);
+    const w = 0.9 - 0.62 * P.yoke, zeta = 0.95 - 0.8 * P.yoke, w2 = w * w, c = 2 * zeta * w, dg = P.dg;
+    const sagK = 1 - P.sag * 0.18 * (beam.load + P.kick * P.react * 0.9);
+    const gain = (0.2 + P.gain * 1.6) * (1 - P.sag * 0.25 * beam.load) * (P.blk ? 0 : 1);
+    const tauS = 0.06 * Math.pow(42, P.persist), eNorm = Math.min(1.2, Math.pow(0.3 / tauS, 0.65)) * (1 - 0.55 * P.fbm);
+    let load = 0;
+    for (let i = 0; i < n; i++) {
+      const tx = tgt[i * 3], ty = tgt[i * 3 + 1], tz = tgt[i * 3 + 2];
+      beam.vx += (tx - beam.x) * w2 - beam.vx * c;
+      beam.vy += (ty - beam.y) * w2 - beam.vy * c;
+      beam.x += beam.vx; beam.y += beam.vy;
+      let x = beam.x * sagK, y = beam.y * sagK;
+      if (dg > 0) {
+        const r = Math.hypot(x, y), a = dg * dg * 0.35 * Math.sin(dgT * 0.03 + r * 9), ca = Math.cos(a), sa = Math.sin(a);
+        [x, y] = [x * ca - y * sa, x * sa + y * ca];
+        x *= 1 + dg * 0.06 * Math.sin(dgT * 0.05 + y * 14);
+      }
+      const z = tz > 0 ? tz : 0.003;
+      pts[i * 4] = x; pts[i * 4 + 1] = y; pts[i * 4 + 2] = z * gain * 8 * exK * eNorm; pts[i * 4 + 3] = 0;
+      load += Math.max(0, tz);
+    }
+    beam.load += ((n ? load / n : 0) * 1.4 - beam.load) * 0.1;
+  }
+
+  /* ------------------------------------------------------------------ GL */
+  function shd(type, src) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail(gl.getShaderInfoLog(s));
+    return s;
+  }
+  function prog(vs, fs) {
+    const p = gl.createProgram(); gl.attachShader(p, shd(gl.VERTEX_SHADER, vs)); gl.attachShader(p, shd(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail(gl.getProgramInfoLog(p));
+    const u = {}, nu = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < nu; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace("[0]", "")] = gl.getUniformLocation(p, a.name); }
     return { p, u };
   }
-  let synth, show, pics = [], fbos = [], cur = 0, picW = 0, picH = 0, picLofi = false, boxW = 0, boxH = 0;
+  const FSQ = `#version 300 es
+out vec2 v; void main(){ vec2 q = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); v = q; gl_Position = vec4(q * 2.0 - 1.0, 0, 1); }`;
+
+/* the phosphor: r = the flash (fast), g = the afterglow (slow), b = burn-in, a = - */
+const decayP = prog(FSQ, `#version 300 es
+precision highp float; in vec2 v; out vec4 o;
+uniform sampler2D uP; uniform float uKf, uKs, uBurnIn, uBurnOut, uFb, uZoom; uniform vec2 uRotCS, uShift;
+void main(){
+  vec4 p = texture(uP, v);
+  vec2 q = v - 0.5;                                        // the feedback: the afterglow seen again, zoomed, turned, shifted
+  vec2 s = vec2(uRotCS.x * q.x + uRotCS.y * q.y, -uRotCS.y * q.x + uRotCS.x * q.y) / uZoom + 0.5 - uShift;
+  float inb = step(0.0, s.x) * step(s.x, 1.0) * step(0.0, s.y) * step(s.y, 1.0);
+  vec4 f = texture(uP, s) * inb;
+  float slow = mix(p.g, max(p.g * 0.3, f.g * 0.97 - 0.012), uFb);   // (a floor: the haze of repeated sampling dies, the echoes stay)
+  o = vec4(min(p.r, 2.5) * uKf, min(slow, 2.5) * uKs, min(4.0, p.b * uBurnOut + (p.r + p.g) * uBurnIn), 1); }`);   // (the phosphor saturates)
+
+/* the beam: a segment between two points as a quad, a Gaussian spot swept along it */
+const beamP = prog(`#version 300 es
+in vec4 aA; in vec4 aB; uniform float uW; uniform vec2 uAsp;
+out vec2 vL; out float vLen, vE;
+void main(){
+  int c = gl_VertexID;
+  vec2 a = aA.xy, b = aB.xy, d = b - a; float len = length(d);
+  vec2 t = len > 1e-6 ? d / len : vec2(1, 0), nn = vec2(-t.y, t.x);
+  float s = (c & 1) == 0 ? -uW : len + uW, q = c < 2 ? -uW : uW;
+  vec2 p = a + t * s + nn * q;
+  vL = vec2(s, q); vLen = len; vE = 0.5 * (aA.z + aB.z);
+  gl_Position = vec4(p * uAsp, 0, 1);
+}`, `#version 300 es
+precision highp float; in vec2 vL; in float vLen, vE; out vec4 o; uniform float uW;
+void main(){
+  float ax = clamp(vL.x, 0.0, vLen); vec2 dd = vec2(vL.x - ax, vL.y); float r = length(dd) / (uW * 0.45);
+  float g = exp(-r * r) * vE * 0.02;
+  o = vec4(g, g * 0.85, 0, 1);
+}`);
+
+/* the glow: the phosphor's light at a quarter, blurred */
+const downP = prog(FSQ, `#version 300 es
+precision highp float; in vec2 v; out vec4 o; uniform sampler2D uP; uniform vec2 uTx;
+void main(){ vec4 s = texture(uP, v + uTx * vec2(-1,-1)) + texture(uP, v + uTx * vec2(1,-1)) + texture(uP, v + uTx * vec2(-1,1)) + texture(uP, v + uTx * vec2(1,1));
+  o = vec4(s.rg * 0.25, 0, 1); }`);
+const blurP = prog(FSQ, `#version 300 es
+precision highp float; in vec2 v; out vec4 o; uniform sampler2D uP; uniform vec2 uDir;
+void main(){ vec4 s = texture(uP, v) * 0.227;
+  s += (texture(uP, v + uDir * 1.385) + texture(uP, v - uDir * 1.385)) * 0.316;
+  s += (texture(uP, v + uDir * 3.231) + texture(uP, v - uDir * 3.231)) * 0.070;
+  o = vec4(s.rg, 0, 1); }`);
+
+/* the tube: glass curvature, the phosphor's colours, the glow, burn-in, misconvergence (P22), mask and grain */
+const presP = prog(FSQ, `#version 300 es
+precision highp float; in vec2 v; out vec4 o;
+uniform sampler2D uP, uG; uniform vec2 uRes, uBox; uniform int uTube; uniform float uCurve, uTime, uConv, uDg, uExp, uLofi, uCrt, uInv, uBlack;
+
+float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+vec3 tone(vec3 x){                                        // the brightest channel compressed, the hue kept: no white-out
+  float m = max(max(x.r, x.g), max(x.b, 1e-5)); float t = 1.0 - exp(-m * 1.15);
+  return x * (t / m) + vec3(max(0.0, t - 0.92) * 0.6); }
+void main(){
+  vec2 px = v * uRes, c = (px - 0.5 * uRes) / uBox;      // -0.5..0.5 inside the tube's box
+  vec2 q = c * 2.0; float r2 = dot(q, q);
+  q *= 1.0 + uCurve * 0.12 * r2;                          // the glass
+  vec2 uv = q * 0.5 + 0.5;
+  if (uLofi > 0.5) uv = (floor(uv * 120.0) + 0.5) / 120.0;   // the FM-1's own picture: 120 pixels, hard edges
+  vec2 e = smoothstep(vec2(0.0), vec2(0.035), uv) * smoothstep(vec2(0.0), vec2(0.035), 1.0 - uv);
+  float mask = e.x * e.y;
+  if (mask <= 0.0 || uBlack > 0.5) { o = vec4(0, 0, 0, 1); return; }
+  vec4 p = texture(uP, uv), g = texture(uG, uv);
+  float fast = p.r, slow = p.g, burn = p.b, gl1 = g.r + g.g;
+  vec3 col;
+  if (uTube == 0) {          // P31: green, short
+    col = vec3(0.18, 1.0, 0.42) * (fast + slow) * 1.2 + vec3(0.1, 0.9, 0.35) * gl1 * 0.9;
+    col += vec3(0.8, 1.0, 0.85) * max(0.0, fast - 1.6) * 0.25;
+  } else if (uTube == 1) {   // P7: the hit flashes blue-white, the afterglow is yellow-green
+    col = vec3(0.55, 0.7, 1.0) * fast * 1.5 + vec3(0.62, 1.0, 0.18) * slow * 1.25 + (vec3(0.4, 0.55, 1.0) * g.r + vec3(0.55, 0.95, 0.15) * g.g) * 0.9;
+  } else if (uTube == 2) {   // P4: white, a little blue
+    col = vec3(0.86, 0.92, 1.0) * (fast + slow) * 1.1 + vec3(0.6, 0.7, 1.0) * gl1 * 0.75;
+  } else {                   // P22: three guns, drifting apart towards the edges
+    vec2 dv = (uv - 0.5) * uConv * (1.0 + 0.6 * sin(uTime * 0.7));
+    vec4 pr = texture(uP, uv + dv), pb = texture(uP, uv - dv * 0.8);
+    vec4 gr = texture(uG, uv + dv), gb = texture(uG, uv - dv * 0.8);
+    col = vec3(pr.r + pr.g, (fast + slow), pb.r + pb.g) * 1.1 + vec3(gr.r + gr.g, gl1, gb.r + gb.g) * 0.75;
+    if (uDg > 0.0) col = mix(col, col.brg, 0.5 * uDg * (0.5 + 0.5 * sin(uv.y * 30.0 + uTime * 9.0)));
+  }
+  col *= uExp;
+  col = tone(col);
+  col += vec3(0.30, 0.24, 0.14) * min(1.0, burn * 0.35);  // what the tube remembers, a brownish print
+  if (uInv > 0.5) col = 1.0 - col;                       // INVERT
+  if (uCrt > 0.5 && mod(floor(uv.y * 240.0), 2.0) > 0.5) col *= 0.86;   // the FM-1's scanlines (240 rows)
+  float vign = 1.0 - 0.35 * r2;
+  col *= vign * mask;
+  col += vec3(0.012, 0.02, 0.016) * mask;                 // the glass is never black
+  col += (hash(px + uTime) - 0.5) * 0.025 * (1.0 - uLofi);   // grain
+  float refl = smoothstep(0.9, 0.0, length(q - vec2(-0.55, 0.6))) * 0.035;
+  o = vec4(col + refl * mask, 1);
+}`);
+
+/* the auto exposure: the light at 16 x 16 (phosphor and glow, tone-mapped as the tube does), read back now and then */
+const aeP = prog(FSQ, `#version 300 es
+precision highp float; in vec2 v; out vec4 o; uniform sampler2D uP, uG; uniform float uExp;
+void main(){ float m = 0.0;
+  for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+    vec2 q = v + (vec2(float(i), float(j)) - 1.5) / 64.0; vec4 p = texture(uP, q), g = texture(uG, q);
+    m = max(m, ((p.r + p.g) * 1.2 + (g.r + g.g) * 0.9) * uExp); }
+  o = vec4(1.0 - exp(-m * 1.15), 0, 0, 1); }`);
+
+  function target(w, h, fl) {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    if (fl && FLOAT) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const filt = fl ? gl.LINEAR : gl.NEAREST;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filt); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filt);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    return { t, f, w, h };
+  }
+  let S = 0, PA, PB, G1, G2, AE = null, aeK = 1, aeN = 0, boxW = 0, boxH = 0;
+  const aeBuf = new Uint8Array(16 * 16 * 4);
+  function makeBuffers(size) {
+    for (const b of [PA, PB, G1, G2]) if (b) { gl.deleteTexture(b.t); gl.deleteFramebuffer(b.f); }
+    S = size; PA = target(S, S, true); PB = target(S, S, true); G1 = target(S >> 2, S >> 2, true); G2 = target(S >> 2, S >> 2, true);
+  }
+  let vao, vbo, empty;
   if (gl) {
-    synth = prog(SYNTH); show = prog(SHOW);
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    vao = gl.createVertexArray(); vbo = gl.createBuffer(); empty = gl.createVertexArray();
+    gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, pts.byteLength, gl.DYNAMIC_DRAW);
+    const la = gl.getAttribLocation(beamP.p, "aA"), lb = gl.getAttribLocation(beamP.p, "aB");
+    gl.enableVertexAttribArray(la); gl.vertexAttribPointer(la, 4, gl.FLOAT, false, 16, 0); gl.vertexAttribDivisor(la, 1);
+    gl.enableVertexAttribArray(lb); gl.vertexAttribPointer(lb, 4, gl.FLOAT, false, 16, 16); gl.vertexAttribDivisor(lb, 1);
+    gl.bindVertexArray(null);
   }
-  function makePics(w, h) {
-    for (const t of pics) gl.deleteTexture(t);
-    for (const f of fbos) gl.deleteFramebuffer(f);
-    pics = []; fbos = [];
-    for (let i = 0; i < 2; i++) {
-      const t = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, t);
-      if (half) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
-      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      const filt = lofi ? gl.NEAREST : gl.LINEAR;   // LO-FI: hard pixels, as the FM-1 samples its feedback
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filt);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filt);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      const f = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-      gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-      pics.push(t); fbos.push(f);
-    }
-    picW = w; picH = h; picLofi = lofi;
-  }
-  // the canvas at the screen's pixels, at most about 1080p of work; the picture square or the whole canvas
+  function pass(pr, t) { gl.useProgram(pr.p); gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.f : null); gl.viewport(0, 0, t ? t.w : cv.width, t ? t.h : cv.height); }
+  function bindTex(unit, t, loc) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t.t); gl.uniform1i(loc, unit); }
   function fit() {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     let w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
     const k = Math.min(1, Math.sqrt(1920 * 1080 / (w * h)));
     w = Math.max(16, Math.round(w * k)); h = Math.max(16, Math.round(h * k));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-    boxW = square ? Math.min(w, h) : w; boxH = square ? Math.min(w, h) : h;
-    // LO-FI: the FM-1's resolution, 120 pixels on the shorter side (PF_RES), shown with hard edges
-    const k2 = lofi ? 120 / Math.min(boxW, boxH) : 1;
-    const pw = Math.max(1, Math.round(boxW * k2)), ph = Math.max(1, Math.round(boxH * k2));
-    if (pw !== picW || ph !== picH || lofi !== picLofi) makePics(pw, ph);
+    const m = Math.min(w, h);
+    boxW = (square ? m : w) * 0.96; boxH = (square ? m : h) * 0.96;
+    // LO-FI: the FM-1's own phosphor, 120 pixels (in a 128 texture); else a power of two near the screen
+    const want = lofi ? 128 : Math.min(1024, Math.max(384, 1 << Math.round(Math.log2(Math.max(w, h)))));
+    if (want !== S) makeBuffers(want);
   }
 
-  function step(s, n) {                // one synth pass covering n logical frames (pf_synth_frame)
-    const u = synth.u, f = Math.min(16, Math.max(0.05, n)), TAU = 2 * Math.PI;
-    gl.useProgram(synth.p);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos[cur ^ 1]);
-    gl.viewport(0, 0, picW, picH);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pics[cur]);
-    gl.uniform1i(u.uPrev, 0);
-    gl.uniform2f(u.uRes, picW, picH);
-    const sh = [], ge = [], fr = [], ph = [], md = [], lv = [], wd = [], kk = [], dir = [];
-    for (let i = 0; i < 3; i++) {
-      sh.push(s["shape" + i]); ge.push(s["geom" + i]); fr.push(s["freq" + i]); ph.push(s["phase" + i]);
-      md.push(s["mod" + i]); lv.push(s["level" + i]); wd.push(s["width" + i]);
-      kk.push(Math.max(1, Math.floor(s["freq" + i] + 0.5)));
-      dir.push(Math.cos(TAU * s["angle" + i]), Math.sin(TAU * s["angle" + i]));
+  /* one step of n logical frames (16 ms each): the phosphor fades and is fed back, the beam writes, the glow */
+  function step(s, n) {
+    P = s;
+    const dt = 16 * n, f = dt / 16.67, tauS = 0.06 * Math.pow(42, P.persist);
+    dgT += dt;
+    if (clearNext || P.clr) {
+      for (const b of [PA, PB]) { gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+      clearNext = false;
     }
-    gl.uniform1iv(u.uShape, sh); gl.uniform1iv(u.uGeom, ge);
-    gl.uniform1fv(u.uFreq, fr); gl.uniform1fv(u.uPh, ph); gl.uniform1fv(u.uMod, md);
-    gl.uniform1fv(u.uLvl, lv); gl.uniform1fv(u.uW, wd); gl.uniform1fv(u.uK, kk); gl.uniform2fv(u.uDir, dir);
-    gl.uniform1i(u.uMix, s.mix); gl.uniform1i(u.uPoster, s.poster >= 2 ? s.poster : 0);
-    gl.uniform1i(u.uFbMode, s.fbmode); gl.uniform1i(u.uSym, s.sym); gl.uniform1i(u.uClear, s.clear || clearNext ? 1 : 0);
-    gl.uniform1f(u.uContrast, s.contrast); gl.uniform1f(u.uHue, s.hue); gl.uniform1f(u.uSpread, s.spread);
-    gl.uniform1f(u.uSat, s.sat); gl.uniform1f(u.uBright, s.bright);
-    const amt = Math.min(1, Math.max(0, s.fb_amt));
-    gl.uniform1f(u.uZoom, Math.pow(Math.min(2, Math.max(0.5, s.fb_zoom)), f));
-    gl.uniform2f(u.uRotCS, Math.cos(-TAU * s.fb_rot * f), Math.sin(-TAU * s.fb_rot * f));
-    gl.uniform2f(u.uShift, s.fb_dx * f, s.fb_dy * f);
-    gl.uniform2f(u.uHueCS, Math.cos(TAU * s.fb_hue * f), Math.sin(TAU * s.fb_hue * f));
-    gl.uniform1f(u.uDecay, s.fbmode === 2 ? 1 : Math.pow(amt, f));
-    gl.uniform1f(u.uKeep, Math.pow(amt, f));
-    gl.uniform1f(u.uKey, s.fb_key);
-    gl.uniform1f(u.uFloor, f * 0.5 / 255);          // the FM-1 truncates to 8 bits: the trails always end
-    gl.uniform1f(u.uScale, s.scale); gl.uniform1f(u.uWarp, s.warp); gl.uniform1f(u.uWarpPh, s.warp_ph);
+    const z = Math.pow(1 + P.fbz * 0.08 + P.react * P.kick * 0.04 * (P.fbm > 0 ? 1 : 0), f), a = P.fbr * 0.03 * f;
+    gl.bindVertexArray(empty);
+    pass(decayP, PB); bindTex(0, PA, decayP.u.uP);
+    gl.uniform1f(decayP.u.uKf, Math.exp(-dt / 25));
+    gl.uniform1f(decayP.u.uKs, Math.exp(-dt / (tauS * 1000)) * Math.pow(1 - 0.03 * P.fbm, f));
+    gl.uniform1f(decayP.u.uBurnIn, P.burn * P.burn * 0.0009 * dt / 16);
+    gl.uniform1f(decayP.u.uBurnOut, P.clr ? 0 : Math.exp(-dt / (1000 * (20 + 400 * P.burn))));
+    gl.uniform1f(decayP.u.uFb, P.fbm);
+    gl.uniform1f(decayP.u.uZoom, z);
+    gl.uniform2f(decayP.u.uRotCS, Math.cos(a), Math.sin(a));
+    gl.uniform2f(decayP.u.uShift, P.fbx * 0.006 * f, P.fby * 0.006 * f);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    cur ^= 1;
-    clearNext = false;
+    const np = path();
+    deflect(np);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pts, 0, np * 4);
+    pass(beamP, PB);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.FUNC_ADD);
+    gl.uniform1f(beamP.u.uW, (0.0035 + P.focus * 0.016) * (1 + P.hi * 0.4 * P.react) * (lofi ? 1.6 : 1));
+    gl.uniform2f(beamP.u.uAsp, 1, 1);
+    gl.bindVertexArray(vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.max(0, np - 1)); gl.bindVertexArray(null);
+    gl.disable(gl.BLEND);
+    [PA, PB] = [PB, PA];
+    gl.bindVertexArray(empty);
+    pass(downP, G1); bindTex(0, PA, downP.u.uP); gl.uniform2f(downP.u.uTx, 1 / S, 1 / S); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    for (let k = 0; k < 2; k++) {
+      pass(blurP, G2); bindTex(0, G1, blurP.u.uP); gl.uniform2f(blurP.u.uDir, (1 + k) / G1.w, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      pass(blurP, G1); bindTex(0, G2, blurP.u.uP); gl.uniform2f(blurP.u.uDir, 0, (1 + k) / G1.h); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    if (++aeN % 6 === 0) {                        // the auto exposure: the brightest tenth kept below ~0.8 of white
+      AE = AE || target(16, 16, false);
+      pass(aeP, AE); bindTex(0, PA, aeP.u.uP); bindTex(1, G1, aeP.u.uG); gl.uniform1f(aeP.u.uExp, aeK);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.readPixels(0, 0, 16, 16, gl.RGBA, gl.UNSIGNED_BYTE, aeBuf);
+      const v = []; for (let i = 0; i < 256; i++) v.push(aeBuf[i * 4]);
+      v.sort((x, y) => x - y);
+      const p90 = v[230] / 255;
+      if (p90 > 0.8) aeK *= p90 > 0.95 ? 0.8 : 0.9; else if (p90 < 0.66) aeK = Math.min(1, aeK * 1.04);
+      aeK = Math.max(0.15, aeK);
+    }
+    gl.bindVertexArray(null);
   }
-  function present(s) {
-    const u = show.u;
-    gl.useProgram(show.p);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, cv.width, cv.height);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pics[cur]);
-    gl.uniform1i(u.uPic, 0);
-    gl.uniform4f(u.uBox, (cv.width - boxW) / 2, (cv.height - boxH) / 2, boxW, boxH);
-    gl.uniform1f(u.uScan, crt ? s.scan : 0);
-    gl.uniform1f(u.uLine, lofi ? boxH / picH / 2 : Math.max(2, Math.round(boxH / 360)));
-    gl.uniform1i(u.uInvert, s.invert ? 1 : 0);
+  /* the tube onto the screen */
+  function present(s, now) {
+    gl.bindVertexArray(empty);
+    pass(presP, null);
+    bindTex(0, PA, presP.u.uP); bindTex(1, G1, presP.u.uG);
+    gl.uniform2f(presP.u.uRes, cv.width, cv.height); gl.uniform2f(presP.u.uBox, boxW, boxH);
+    gl.uniform1i(presP.u.uTube, s.tube); gl.uniform1f(presP.u.uCurve, s.glass * 2); gl.uniform1f(presP.u.uTime, now / 1000);
+    gl.uniform1f(presP.u.uConv, 0.006 + 0.02 * s.hi * s.react + 0.01 * s.dg);
+    gl.uniform1f(presP.u.uDg, s.dg / 1.6);
+    gl.uniform1f(presP.u.uExp, aeK);
+    gl.uniform1f(presP.u.uLofi, lofi ? 1 : 0); gl.uniform1f(presP.u.uCrt, crt ? 1 : 0);
+    gl.uniform1f(presP.u.uInv, s.inv ? 1 : 0); gl.uniform1f(presP.u.uBlack, s.blk && s.clr ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
   }
 
-  // ---- the demo: until an FM-1 streams, a slow scene of its own (BARS, drifting)
-  const demo = { shape0: 0, shape1: 0, shape2: 0, geom0: 0, geom1: 1, geom2: 0, freq0: 4.1, freq1: 2.0, freq2: 2.0,
-    angle0: 0, angle1: 0, angle2: 0, phase0: 0, phase1: 0, phase2: 0, mod0: 0.25, mod1: 0, mod2: 0,
-    level0: 1, level1: 0.5, level2: 0, width0: 0.5, width1: 0.5, width2: 0.5, mix: 0, poster: 0, contrast: 1.2,
-    hue: 0.55, spread: 0.8, sat: 0.8, bright: 1, fbmode: 0, fb_amt: 0.87, fb_zoom: 1.0018, fb_rot: 0.0004,
-    fb_dx: 0, fb_dy: 0, fb_hue: 0.002, fb_key: 0, sym: 0, scale: 1, warp: 0.15, warp_ph: 0, scan: 0.3, invert: 0, clear: 0 };
-  let demoT = performance.now();
-  function demoTick(now) {
-    const dt = Math.min(0.1, (now - demoT) / 1000), fr = (x) => x - Math.floor(x);
+  // ---- the demo: until an FM-1 streams, the eight scenes in turn (12 s each), with an inner beat and chord
+  const SCENES = [
+    ["LISSAJOUS", { xr: 3, yr: 2, xd: 0.08, ma: 0.5, rx: 0.2, ry: 0.15, tube: 1, persist: 0.55 }],
+    ["RUTT-ETRA", { scan: 1, lines: 34, disp: 0.6, zmod: 0.75, fg: 1, ff: 0.35, fs: 0.35, tilt: 0.55, rx: 0, ry: 0.06, persp: 0.7, size: 1.05, tube: 0, persist: 0.3, xa: 0.1, ya: 0.15, yr: 3, ma: 0 }],
+    ["MANDALA", { xr: 5, yr: 2, xd: 0.04, yd: -0.03, sym: 6, mir: 1, ma: 0.15, rx: 0, ry: 0, xa: 0.75, ya: 0.25, size: 1.0, tube: 3, persist: 0.35, xf: 0.2, gain: 0.3, focus: 0.2 }],
+    ["TUNNEL", { scan: 2, lines: 10, disp: 0.35, fg: 2, ff: 0.5, fs: 0.5, fbm: 0.9, fbz: 0.6, fbr: 0.25, rx: 0, ry: 0, ma: 0, xa: 0.4, xr: 5, tube: 0, persist: 0.6, size: 0.4, gain: 0.25 }],
+    ["HALFTONE", { scan: 1, lines: 46, disp: 0.3, zmod: 0.9, fg: 3, ff: 0.55, fs: 0.25, zs: 3, zr: 60, zg: 0.85, zw: 0.45, tilt: 0.2, rx: 0, ry: 0, ma: 0, xa: 0, ya: 0, tube: 2, persist: 0.35, size: 1.1 }],
+    ["DEGAUSS", { scan: 2, lines: 12, disp: 0.5, fg: 1, ff: 0.7, fs: -0.4, xa: 0.5, xr: 6, ya: 0.2, yr: 2, rx: 0, ry: 0, ma: 0, tube: 3, yoke: 0.7, persist: 0.45 }],
+    ["VORTEX", { xs: 1, xr: 2, ys: 0, yr: 3, xd: 0.2, ma: 0.3, sym: 3, fbm: 0.85, fbz: -0.25, fbr: 0.6, rx: 0.1, ry: 0.1, size: 0.55, tube: 1, persist: 0.7, xa: 0.7, ya: 0.7 }],
+    ["SCOPE", { xs: 4, ys: 4, xr: 1, yr: 1, xa: 0.9, ya: 0.9, ma: 0, rx: 0, ry: 0, tube: 0, persist: 0.5, focus: 0.25 }],
+  ];
+  const DEMO_LEN = 12;
+  const hashScene = /(?:^#|&)scene=(\d)/.exec(location.hash);
+  let demoK = hashScene ? +hashScene[1] % 8 : 0, demoAt = 0, demoTT = 0, demoT = -1, demo = null, demoDg = 9;
+  const DEMO_SCENE = () => SCENES[demoK][0];
+  function demoState(now) {
+    const dt = demoT < 0 ? 0.016 : Math.min(0.1, (now - demoT) / 1000);
     demoT = now;
-    demo.phase0 = fr(demo.phase0 + 0.3 * dt); demo.phase1 = fr(demo.phase1 - 0.2 * dt);
-    demo.angle0 = fr(demo.angle0 + 0.01 * dt); demo.angle1 = fr(demo.angle1 - 0.013 * dt);
-    demo.hue = fr(demo.hue + 0.01 * dt); demo.warp_ph = fr(demo.warp_ph + 0.05 * dt);
+    demoAt += dt;
+    if (!demo || (demoAt > DEMO_LEN && !hashScene)) {
+      if (demo) demoK = (demoK + 1) % SCENES.length;
+      demoAt = 0; demoTT = 0;
+      demo = { tt: 0, lv: 0, hi: 0, kick: 0, dg: 0, inv: 0, clr: 0, blk: 0 };
+      for (const d of DEF) demo[d[0]] = d[6];
+      Object.assign(demo, SCENES[demoK][1]);
+      if (SCENES[demoK][0] === "DEGAUSS") demoDg = 0;
+      status();
+    }
+    demoTT += dt * (0.25 + demo.speed * 1.5);
+    demoDg += dt;
+    const b = now / 500, ph = b - Math.floor(b);                      // a made-up groove at 120 bpm
+    demo.tt = demoTT;
+    demo.kick = Math.exp(-ph * 9);
+    demo.lv = 0.45 + 0.35 * Math.exp(-ph * 6);
+    demo.hi = Math.exp(-((b + 0.5) % 1) * 14) * 0.8;
+    demo.dg = demoDg < 3 ? 1.6 * Math.exp(-demoDg * 1.6) : 0;
+    for (let i = 0; i < 32; i++) {                                    // an inner chord, as the scope's signal
+      const u = i / 32;
+      demo["w" + String(i).padStart(2, "0")] = 0.6 * Math.sin(TAU * u) + 0.3 * Math.sin(TAU * 3 * u + 0.5 * Math.sin(TAU * 0.13 * demoTT));
+    }
     return Math.max(1, Math.round(dt * 62.5));
   }
 
@@ -459,7 +628,7 @@ void main() {
     at = Math.min(newest, at + dt * FPS * (1 + Math.max(-0.2, Math.min(0.2, (want - at) * 0.05))));
     while (q.length > 2 && q[1].f <= at) {
       q.shift();
-      if (q[0].s.clear) clearNext = true;
+      if (q[0].s.clr) clearNext = true;
     }
     const a = q[0], b = q[1] || a;
     const t = b.f > a.f ? Math.max(0, Math.min(1, (at - a.f) / (b.f - a.f))) : 1;
@@ -473,15 +642,22 @@ void main() {
       if (live() && st) {
         const p = playback(now);
         if (p && p.n > 0.01) { step(p.s, p.n); frames++; }
-        if (p) present(p.s);
+        if (p) present(p.s, now);
       } else if (!live()) {
-        step(demo, demoTick(now)); frames++;
-        present(demo);
+        const n = demoState(now);
+        step(demo, n); frames++;
+        present(demo, now);
       }
     }
-    requestAnimationFrame(draw);
+    if (!testing) requestAnimationFrame(draw);
   }
-  requestAnimationFrame(draw);
+  const testing = /(?:^#|&)t=\d/.test(location.hash);
+  if (testing) {                                     // (tests) #scene=N&t=FRAMES: a fixed number of demo frames, then stop
+    const nf = +/t=(\d+)/.exec(location.hash)[1];
+    let t = 1000;
+    for (let i = 0; i < nf; i++) { t += 16; draw(t); }
+    window.__done = true;
+  } else requestAnimationFrame(draw);
   setInterval(() => { fps = frames; frames = 0; pps = packets; packets = 0; status(); }, 1000);
 
   const feed = splitter((m) => {
