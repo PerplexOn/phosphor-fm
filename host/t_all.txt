@@ -5,33 +5,33 @@ expect lit
 shot boot
 wait 2200
 expect scene=1
-shot s1_bars
+shot s1_lissajous
 mark
 wait 200
 expect changes
 tap w2
 wait 3000
 expect scene=2
-shot s2_tunnel
+shot s2_rutt_etra
 tap w3
 wait 3000
-shot s3_moire
+shot s3_mandala
 tap w4
 wait 3000
-shot s4_plasma
+shot s4_tunnel
 tap w5
 wait 3000
-shot s5_kaleido
+shot s5_halftone
 tap w6
 wait 3000
-shot s6_bloom
+shot s6_degauss
 tap w7
 wait 3000
-shot s7_raster
+shot s7_vortex
 tap w8
 wait 3000
-shot s8_checker
-echo pages and knobs: OSC B rings, level up, mixer
+shot s8_scope
+echo pages and knobs: OSC Y ratio, then SCAN mode and FEEDBACK
 tap w1
 wait 1500
 tap b2
@@ -72,7 +72,7 @@ down w12
 wait 1000
 shot punch
 up w12
-echo freeze: time stops (feedback off in scene 3)
+echo freeze: time stops (scene 3, no feedback)
 tap w3
 wait 2000
 down w10
@@ -98,7 +98,7 @@ echo slow FM-1: a picture every 3 frames still works
 drawevery 3
 tap w6
 wait 3000
-shot bloom_slow
+shot degauss_slow
 drawevery 1
 echo save: a scene stored by hand survives a power-off
 tap w1

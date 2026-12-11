@@ -288,6 +288,8 @@ function deflect(n, now) {
   const dg = Math.max(0, 1.6 - degauss);
   const sagK = 1 - P.sag * 0.18 * (beam.load + A.kick * 0.9);
   const gain = (0.2 + P.gain * 1.6) * (1 - P.sag * 0.25 * beam.load);
+  /* a long afterglow and the feedback both pile the light up: each point gives less where they are high */
+  const tauS = 0.06 * Math.pow(42, P.persist), eNorm = Math.min(1.2, Math.pow(0.3 / tauS, 0.65)) * (1 - 0.55 * P.fbm);
   let load = 0;
   for (let i = 0; i < n; i++) {
     const tx = tgt[i * 3], ty = tgt[i * 3 + 1], tz = tgt[i * 3 + 2];
@@ -306,7 +308,7 @@ function deflect(n, now) {
     const z = tz > 0 ? tz : 0.003;                  // the retrace is never quite dark
     /* every point is the same time: where the beam is slow the points crowd and the line is bright, where it is
      * fast they spread into a thread */
-    const e = z * gain * 8 * exK;
+    const e = z * gain * 8 * exK * eNorm;
     pts[i * 4] = x; pts[i * 4 + 1] = y; pts[i * 4 + 2] = e; pts[i * 4 + 3] = sp;
     load += z;
   }
@@ -339,7 +341,7 @@ void main(){
   float inb = step(0.0, s.x) * step(s.x, 1.0) * step(0.0, s.y) * step(s.y, 1.0);
   vec4 f = texture(uP, s) * inb;
   float slow = mix(p.g, max(p.g * 0.3, f.g * 0.97 - 0.012), uFb);   // (a floor: the haze of repeated sampling dies, the echoes stay)
-  o = vec4(p.r * uKf, slow * uKs, min(4.0, p.b * uBurnOut + (p.r + p.g) * uBurnIn), 1); }`);
+  o = vec4(min(p.r, 2.5) * uKf, min(slow, 2.5) * uKs, min(4.0, p.b * uBurnOut + (p.r + p.g) * uBurnIn), 1); }`);   // (the phosphor saturates)
 
 /* the beam: a segment between two points as a quad, a Gaussian spot swept along it */
 const beamP = prog(`#version 300 es
@@ -377,8 +379,11 @@ void main(){ vec4 s = texture(uP, v) * 0.227;
 const presP = prog(FSQ, `#version 300 es
 precision highp float; in vec2 v; out vec4 o;
 uniform sampler2D uP, uG; uniform vec2 uRes, uBox; uniform int uTube; uniform float uCurve, uTime, uConv, uDg, uExp;
+
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-vec3 tone(vec3 x){ return 1.0 - exp(-x); }
+vec3 tone(vec3 x){                                        // the brightest channel compressed, the hue kept: no white-out
+  float m = max(max(x.r, x.g), max(x.b, 1e-5)); float t = 1.0 - exp(-m * 1.15);
+  return x * (t / m) + vec3(max(0.0, t - 0.92) * 0.6); }
 void main(){
   vec2 px = v * uRes, c = (px - 0.5 * uRes) / uBox;      // -0.5..0.5 inside the tube's box
   vec2 q = c * 2.0; float r2 = dot(q, q);
@@ -392,7 +397,7 @@ void main(){
   vec3 col;
   if (uTube == 0) {          // P31: green, short
     col = vec3(0.18, 1.0, 0.42) * (fast + slow) * 1.2 + vec3(0.1, 0.9, 0.35) * gl1 * 0.9;
-    col += vec3(0.8, 1.0, 0.85) * max(0.0, fast - 1.2) * 0.4;
+    col += vec3(0.8, 1.0, 0.85) * max(0.0, fast - 1.6) * 0.25;
   } else if (uTube == 1) {   // P7: the hit flashes blue-white, the afterglow is yellow-green
     col = vec3(0.55, 0.7, 1.0) * fast * 1.5 + vec3(0.62, 1.0, 0.18) * slow * 1.25 + (vec3(0.4, 0.55, 1.0) * g.r + vec3(0.55, 0.95, 0.15) * g.g) * 0.9;
   } else if (uTube == 2) {   // P4: white, a little blue
@@ -415,6 +420,38 @@ void main(){
   o = vec4(col + refl * mask, 1);
 }`);
 
+/* the auto exposure: the light at 16 x 16 (phosphor and glow, tone-mapped as the tube does), read back now and then */
+const aeP = prog(FSQ, `#version 300 es
+precision highp float; in vec2 v; out vec4 o; uniform sampler2D uP, uG; uniform float uExp;
+void main(){ float m = 0.0;
+  for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+    vec2 q = v + (vec2(float(i), float(j)) - 1.5) / 64.0; vec4 p = texture(uP, q), g = texture(uG, q);
+    m = max(m, ((p.r + p.g) * 1.2 + (g.r + g.g) * 0.9) * uExp); }
+  o = vec4(1.0 - exp(-m * 1.15), 0, 0, 1); }`);
+let AE = null, aeBuf = new Uint8Array(16 * 16 * 4), aeK = 1, aeN = 0;
+function aeTarget() {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 16, 16, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  return { t, f, w: 16, h: 16 };
+}
+/* keeps the brightest tenth of the picture below ~0.8 of white (only ever darkens; lets go slowly) */
+function autoExposure() {
+  if (++aeN % 6) return;
+  AE = AE || aeTarget();
+  gl.bindVertexArray(empty);
+  pass(aeP, AE); bindTex(0, PA, aeP.u.uP); bindTex(1, G1, aeP.u.uG); gl.uniform1f(aeP.u.uExp, aeK);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.readPixels(0, 0, 16, 16, gl.RGBA, gl.UNSIGNED_BYTE, aeBuf);
+  const v = []; for (let i = 0; i < 256; i++) v.push(aeBuf[i * 4]);
+  v.sort((a, b) => a - b);
+  const p90 = v[230] / 255;
+  if (p90 > 0.8) aeK *= p90 > 0.95 ? 0.8 : 0.9;
+  else if (p90 < 0.66) aeK = Math.min(1, aeK * 1.04);
+  aeK = Math.max(0.15, aeK);
+}
 function tex(w, h) {
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
   if (FLOAT) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
@@ -468,6 +505,7 @@ function frame(now) {
     pass(blurP, G2); bindTex(0, G1, blurP.u.uP); gl.uniform2f(blurP.u.uDir, (1 + k) / G1.w, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
     pass(blurP, G1); bindTex(0, G2, blurP.u.uP); gl.uniform2f(blurP.u.uDir, 0, (1 + k) / G1.h); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
+  autoExposure();
   pass(presP, null);
   bindTex(0, PA, presP.u.uP); bindTex(1, G1, presP.u.uG);
   const box = Math.min(cv.width, cv.height) * 0.96;
@@ -475,7 +513,7 @@ function frame(now) {
   gl.uniform1i(presP.u.uTube, P.tube); gl.uniform1f(presP.u.uCurve, P.glass * 2); gl.uniform1f(presP.u.uTime, now / 1000);
   gl.uniform1f(presP.u.uConv, 0.006 + 0.02 * A.hi * P.react + 0.01 * Math.max(0, 1.6 - degauss));
   gl.uniform1f(presP.u.uDg, Math.max(0, 1 - degauss / 1.6));
-  gl.uniform1f(presP.u.uExp, 1.0);
+  gl.uniform1f(presP.u.uExp, aeK);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.bindVertexArray(null);
 }

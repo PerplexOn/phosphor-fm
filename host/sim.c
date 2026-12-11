@@ -246,19 +246,22 @@ int main(int argc, char **argv)
             if (!strncmp(b, "scene=", 6)) ok = pf_app_scene() == atoi(b + 6) - 1;
             else if (!strncmp(b, "changes", 7)) {       /* the picture moved since the last 'mark' */
                 ok = memcmp(screen, marked, sizeof screen) != 0;
-            } else if (!strncmp(b, "still", 5)) ok = memcmp(screen, marked, 200 * PF_W * 2) == 0;
+            } else if (!strncmp(b, "still", 5)) {       /* (the phosphor still settles: a few pixels a step or two) */
+                long i, moved = 0;
+                for (i = 0; i < 200L * PF_W; i++) {
+                    int d = (int)((screen[i] >> 5) & 63u) - (int)((marked[i] >> 5) & 63u);
+                    if (d > 3 || d < -3) moved++;
+                }
+                ok = moved < 200L * PF_W / 100;
+            }
             else if (!strcmp(b, "lit")) ok = lit_pixels(0, 199) > 200;
             else if (!strcmp(b, "dark")) ok = lit_pixels(0, 199) == 0;
             else if (!strcmp(b, "hud")) ok = screen[(PF_H - 20) * PF_W + 8] == 0xFFFFu || lit_pixels(206, 239) > 0;
             else if (!strcmp(b, "nohud")) ok = 1;
             else if (!strcmp(b, "knobs") || !strcmp(b, "other")) {   /* the knob-set part of the state (no phases) */
                 const pf_vs_t *s = (const pf_vs_t *)pf_app_state(NULL);
-                int i, same = s->mix == snapped.mix && s->fbmode == snapped.fbmode && s->sym == snapped.sym &&
-                              fabsf(s->contrast - snapped.contrast) < 1e-3f && fabsf(s->spread - snapped.spread) < 1e-3f;
-                for (i = 0; i < PF_NOSC; i++)
-                    same = same && s->shape[i] == snapped.shape[i] && s->geom[i] == snapped.geom[i] &&
-                           fabsf(s->freq[i] - snapped.freq[i]) < 1e-3f && fabsf(s->level[i] - snapped.level[i]) < 1e-3f &&
-                           fabsf(s->width[i] - snapped.width[i]) < 1e-3f && fabsf(s->mod[i] - snapped.mod[i]) < 1e-3f;
+                int i, same = 1;
+                for (i = 0; i < PF_NP; i++) if (i != P_persist) same = same && fabsf(s->p[i] - snapped.p[i]) < 1e-3f;
                 ok = !strcmp(b, "knobs") ? same : !same;
             }
             else ok = 0;

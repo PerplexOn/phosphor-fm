@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Phosphor FM: the app. The controls (six pages of knobs: OSC A, OSC B, OSC C, COLOUR, FEEDBACK, SPACE), eight
- * scenes, the performance keys, the clock (free, or the tempo of MIDI clock), the audio analysis (kick, level,
- * highs) that moves the picture, the overlay and the LEDs. Each frame it turns the knobs into the synth state
- * (pf_synth.h), which the FM-1 renders and the HD viewer receives. */
+ * Phosphor FM: the app. The controls (eight pages: X, Y, Z, MOD, SCAN, SHAPE, FEEDBACK, TUBE), eight scenes, the
+ * dice, the performance keys, the clock (free, or the tempo of MIDI clock), the audio analysis (kick, level, highs,
+ * the waveform) that moves the picture, the overlay and the LEDs. Each frame it turns the knobs into the beam
+ * engine's state (pf_synth.h), which the FM-1 renders and the HD viewer receives. */
 #include "pf_app.h"
 #include "pf_splash.h"
 #include "pf_synth.h"
@@ -16,118 +16,67 @@ int pf_dirty_y0, pf_dirty_y1;
 static const uint8_t WK[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 static const uint8_t BK[11] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
 
-/* ------------------------------------------------------------------ pages and parameters */
-enum { PG_A, PG_B, PG_C, PG_COL, PG_FB, PG_SPACE, NPAGE };
-static const char *const PAGE_NAME[NPAGE] = {"OSC A", "OSC B", "OSC C", "COLOUR", "FEEDBACK", "SPACE"};
-
-enum { U_PCT, U_BIP, U_FREQ, U_DEG, U_INT, U_X };
-typedef struct { const char *name; uint8_t page, slot, unit; float lo, hi, def, click; } par_t;
-
-/* per oscillator: 7 parameters, in the order of OSC_PARS */
-enum { O_FREQ, O_ANGLE, O_SPEED, O_MOD, O_LEVEL, O_SPIN, O_WIDTH, NOP };
-#define OP(o, k) ((o) * NOP + (k))
-enum {
-    P_HUE = 3 * NOP, P_SPREAD, P_SAT, P_CONTRAST, P_DRIFT, P_BRIGHT,
-    P_AMOUNT, P_ZOOM, P_ROTATE, P_KEY, P_SHIFTX, P_SHIFTY, P_FBHUE,
-    P_SCALE, P_WARP, P_WSPEED, P_SCAN, P_REACT,
-    P_RATE, NPAR
+/* ------------------------------------------------------------------ pages */
+#define NPAGE 8
+#define NO 255
+typedef struct { const char *name; uint8_t knob[8], algo, presets; } page_t;
+static const page_t PAGES[NPAGE] = {
+    {"OSC X", {P_xr, P_xd, P_xf, P_xa, NO, NO, NO, NO}, P_xs, NO},
+    {"OSC Y", {P_yr, P_yd, P_yf, P_ya, NO, NO, NO, NO}, P_ys, NO},
+    {"OSC Z", {P_zr, P_zd, P_zw, P_zg, NO, NO, NO, NO}, P_zs, NO},
+    {"MOD", {P_mr, P_md, P_ma, NO, NO, NO, NO, NO}, P_ms, NO},
+    {"SCAN", {P_lines, P_disp, P_zmod, P_ff, P_fs, P_fw, NO, NO}, P_scan, P_fg},
+    {"SHAPE", {P_sym, P_echo, P_edel, P_size, P_tilt, P_rx, P_ry, P_persp}, P_mir, NO},
+    {"FEEDBACK", {P_fbm, P_fbz, P_fbr, P_fbx, P_fby, NO, NO, NO}, NO, NO},
+    {"TUBE", {P_persist, P_focus, P_gain, P_yoke, P_sag, P_burn, P_glass, P_react}, P_tube, NO},
 };
-static par_t PAR[NPAR];
-static const par_t OSC_PARS[NOP] = {
-    {"FREQ", 0, 0, U_FREQ, 0.0f, 1.0f, 0.4f, 0.005f},
-    {"ANGLE", 0, 1, U_DEG, 0.0f, 1.0f, 0.0f, 1.0f / 144.0f},
-    {"SPEED", 0, 2, U_BIP, -1.0f, 1.0f, 0.0f, 0.01f},
-    {"MOD", 0, 3, U_PCT, 0.0f, 1.0f, 0.0f, 0.01f},
-    {"LEVEL", 0, 4, U_PCT, 0.0f, 1.0f, 0.0f, 0.01f},
-    {"SPIN", 0, 5, U_BIP, -1.0f, 1.0f, 0.0f, 0.01f},
-    {"WIDTH", 0, 6, U_PCT, 0.02f, 0.98f, 0.5f, 0.01f},
-};
-static const par_t REST_PARS[NPAR - 3 * NOP] = {
-    {"HUE", PG_COL, 0, U_DEG, 0.0f, 1.0f, 0.55f, 1.0f / 144.0f},
-    {"SPREAD", PG_COL, 1, U_PCT, 0.0f, 3.0f, 0.8f, 0.02f},
-    {"SATURATION", PG_COL, 2, U_PCT, 0.0f, 1.0f, 0.8f, 0.01f},
-    {"CONTRAST", PG_COL, 3, U_PCT, 0.0f, 4.0f, 1.0f, 0.02f},
-    {"HUE DRIFT", PG_COL, 4, U_BIP, -1.0f, 1.0f, 0.0f, 0.01f},
-    {"BRIGHTNESS", PG_COL, 5, U_PCT, 0.0f, 2.0f, 1.0f, 0.02f},
-    {"AMOUNT", PG_FB, 0, U_PCT, 0.0f, 1.0f, 0.0f, 0.01f},
-    {"ZOOM", PG_FB, 1, U_BIP, -1.0f, 1.0f, 0.0f, 0.01f},
-    {"ROTATE", PG_FB, 2, U_BIP, -1.0f, 1.0f, 0.0f, 0.01f},
-    {"KEY", PG_FB, 3, U_PCT, 0.0f, 1.0f, 0.0f, 0.01f},
-    {"SHIFT X", PG_FB, 4, U_BIP, -1.0f, 1.0f, 0.0f, 0.01f},
-    {"SHIFT Y", PG_FB, 5, U_BIP, -1.0f, 1.0f, 0.0f, 0.01f},
-    {"FB HUE", PG_FB, 6, U_BIP, -1.0f, 1.0f, 0.0f, 0.01f},
-    {"SCALE", PG_SPACE, 0, U_BIP, -1.0f, 1.0f, 0.0f, 0.01f},
-    {"WARP", PG_SPACE, 1, U_PCT, 0.0f, 1.0f, 0.0f, 0.01f},
-    {"WARP SPEED", PG_SPACE, 2, U_BIP, -1.0f, 1.0f, 0.3f, 0.01f},
-    {"SCANLINES", PG_SPACE, 3, U_PCT, 0.0f, 1.0f, 0.3f, 0.01f},
-    {"REACT", PG_SPACE, 4, U_PCT, 0.0f, 1.0f, 0.5f, 0.01f},
-    {"RATE", 255, 255, U_X, 0.0f, 4.0f, 1.0f, 0.05f},
-};
-
-/* the choices: ALGORITHM and PRESETS on each page */
-enum { D_SHAPE0, D_SHAPE1, D_SHAPE2, D_GEOM0, D_GEOM1, D_GEOM2, D_MIX, D_POSTER, D_FBMODE, D_SYM, NDSC };
-static const char *const SHAPE_NAME[PF_NSHAPE] = {"SINE", "TRIANGLE", "SAW", "SQUARE"};
+static const char *const SHAPE_NAME[PF_NSHAPE] = {"SINE", "TRIANGLE", "SAW", "SQUARE", "AUDIO"};
+static const char *const SCAN_NAME[PF_NSCAN] = {"VECTOR", "RASTER", "POLAR", "GRID"};
 static const char *const GEOM_NAME[PF_NGEOM] = {"LINES", "RINGS", "SPOKES", "CHECKER"};
-static const char *const MIX_NAME[PF_NMIX] = {"ADD", "MULTIPLY", "DIFFERENCE", "MAX"};
-static const char *const FBMODE_NAME[PF_NFBMODE] = {"MAX", "ADD", "MIX"};
-static const char *const SYM_NAME[PF_NSYM] = {"OFF", "MIRROR X", "MIRROR XY", "KALEIDO"};
-static const uint8_t DSC_N[NDSC] = {PF_NSHAPE, PF_NSHAPE, PF_NSHAPE, PF_NGEOM, PF_NGEOM, PF_NGEOM, PF_NMIX, 17,
-                                    PF_NFBMODE, PF_NSYM};
-/* per page: the choice on ALGORITHM, on PRESETS (-1: none) */
-static const int8_t PAGE_ALGO[NPAGE] = {D_SHAPE0, D_SHAPE1, D_SHAPE2, D_MIX, D_FBMODE, D_SYM};
-static const int8_t PAGE_PRESETS[NPAGE] = {D_GEOM0, D_GEOM1, D_GEOM2, D_POSTER, -1, -1};
+static const char *const TUBE_NAME[PF_NTUBE] = {"P31 GREEN", "P7 AFTERGLOW", "P4 WHITE", "P22 COLOUR"};
 
-typedef struct { float p[NPAR]; uint8_t d[NDSC]; } scene_t;
+typedef struct { float p[PF_NP]; } scene_t;
 static scene_t now_s, target;            /* the knobs now; where a recalled scene glides to */
 static int gliding;
 
-/* ------------------------------------------------------------------ the scenes */
+/* ------------------------------------------------------------------ the scenes (viewer/beam.html's SCENES) */
 #define NSCENE 8
 typedef struct { uint8_t id; float v; } ov_t;
-#define DS(i) (uint8_t)(100 + (i))       /* an override of a choice */
 #define END {255, 0.0f}
-static const ov_t F1[] = {   /* BARS */
-    {OP(0, O_FREQ), 0.53f}, {OP(0, O_SPEED), 0.32f}, {OP(0, O_LEVEL), 1.0f},
-    {OP(1, O_FREQ), 0.4f}, {OP(1, O_SPEED), -0.26f}, {OP(1, O_LEVEL), 0.5f}, {OP(0, O_MOD), 0.25f}, {DS(D_GEOM1), GE_RINGS},
-    {P_HUE, 0.55f}, {P_CONTRAST, 1.2f}, {P_AMOUNT, 0.55f}, {P_ZOOM, 0.15f}, END};
-static const ov_t F2[] = {   /* TUNNEL */
-    {OP(0, O_FREQ), 0.62f}, {OP(0, O_SPEED), -0.58f}, {OP(0, O_LEVEL), 1.0f}, {DS(D_SHAPE0), SH_SAW}, {DS(D_GEOM0), GE_RINGS},
-    {OP(1, O_FREQ), 0.66f}, {OP(1, O_LEVEL), 1.0f}, {OP(1, O_SPIN), 0.25f}, {DS(D_SHAPE1), SH_SQUARE}, {DS(D_GEOM1), GE_SPOKES},
-    {DS(D_MIX), MX_DIFF}, {P_HUE, 0.0f}, {P_SPREAD, 1.5f}, {P_SAT, 1.0f},
-    {P_AMOUNT, 0.75f}, {P_ZOOM, 0.35f}, {P_ROTATE, 0.3f}, END};
-static const ov_t F3[] = {   /* MOIRE */
-    {OP(0, O_FREQ), 0.81f}, {OP(0, O_LEVEL), 1.0f}, {OP(0, O_SPIN), 0.18f},
-    {OP(1, O_FREQ), 0.81f}, {OP(1, O_LEVEL), 1.0f}, {OP(1, O_ANGLE), 0.02f}, {OP(1, O_SPIN), -0.18f},
-    {DS(D_MIX), MX_MULT}, {P_HUE, 0.1f}, {P_SAT, 0.35f}, {P_SPREAD, 0.4f}, {P_CONTRAST, 1.5f}, END};
-static const ov_t F4[] = {   /* PLASMA */
-    {OP(0, O_FREQ), 0.4f}, {OP(0, O_SPEED), 0.26f}, {OP(0, O_LEVEL), 0.7f}, {OP(0, O_MOD), 0.6f},
-    {OP(1, O_FREQ), 0.33f}, {OP(1, O_SPEED), -0.2f}, {OP(1, O_LEVEL), 0.5f}, {OP(1, O_MOD), 0.5f}, {DS(D_GEOM1), GE_RINGS},
-    {OP(2, O_FREQ), 0.45f}, {OP(2, O_ANGLE), 0.25f}, {OP(2, O_SPEED), 0.3f},
-    {P_HUE, 0.8f}, {P_SPREAD, 2.0f}, {P_SAT, 1.0f}, {DS(D_FBMODE), FB_MIX}, {P_AMOUNT, 0.5f}, {P_WARP, 0.3f}, END};
-static const ov_t F5[] = {   /* KALEIDO */
-    {DS(D_SYM), SY_KALEIDO}, {OP(0, O_FREQ), 0.58f}, {OP(0, O_ANGLE), 0.1f}, {OP(0, O_SPIN), 0.15f}, {OP(0, O_SPEED), 0.36f}, {OP(0, O_LEVEL), 1.0f}, {DS(D_SHAPE0), SH_TRI},
-    {OP(1, O_FREQ), 0.55f}, {OP(1, O_LEVEL), 0.7f}, {OP(1, O_SPEED), -0.3f}, {DS(D_SHAPE1), SH_SQUARE}, {DS(D_GEOM1), GE_RINGS},
-    {DS(D_MIX), MX_DIFF}, {P_SPREAD, 1.0f}, {P_HUE, 0.3f},
-    {P_AMOUNT, 0.7f}, {P_ROTATE, 0.2f}, {P_ZOOM, -0.2f}, {P_FBHUE, 0.3f}, END};
-static const ov_t F6[] = {   /* BLOOM */
-    {OP(0, O_FREQ), 0.5f}, {OP(0, O_SPEED), -0.3f}, {OP(0, O_LEVEL), 1.0f}, {OP(0, O_WIDTH), 0.1f},
-    {DS(D_SHAPE0), SH_SQUARE}, {DS(D_GEOM0), GE_RINGS},
-    {DS(D_FBMODE), FB_MAX}, {P_AMOUNT, 0.8f}, {P_ZOOM, -0.3f}, {P_ROTATE, 0.5f}, {P_FBHUE, 0.4f}, {P_KEY, 0.3f},
-    {P_HUE, 0.15f}, {P_SPREAD, 0.3f}, {P_SAT, 1.0f}, END};
-static const ov_t F7[] = {   /* RASTER */
-    {OP(0, O_FREQ), 0.72f}, {OP(0, O_ANGLE), 0.25f}, {OP(0, O_SPEED), 0.58f}, {OP(0, O_LEVEL), 1.0f}, {OP(0, O_MOD), 0.4f},
-    {DS(D_SHAPE0), SH_SAW}, {OP(1, O_FREQ), 0.26f}, {OP(1, O_SPEED), 0.2f},
-    {DS(D_POSTER), 4}, {P_SCAN, 0.8f}, {P_HUE, 0.33f}, {P_SPREAD, 0.0f}, {P_SAT, 0.5f}, {P_AMOUNT, 0.4f}, END};
-static const ov_t F8[] = {   /* CHECKER */
-    {OP(0, O_FREQ), 0.66f}, {OP(0, O_LEVEL), 1.0f}, {OP(0, O_SPIN), 0.1f}, {OP(0, O_MOD), 0.5f},
-    {DS(D_SHAPE0), SH_SQUARE}, {DS(D_GEOM0), GE_CHECKER},
-    {OP(1, O_FREQ), 0.4f}, {OP(1, O_SPEED), 0.25f}, {DS(D_GEOM1), GE_RINGS},
-    {P_HUE, 0.6f}, {P_SPREAD, 0.5f}, {DS(D_FBMODE), FB_MIX}, {P_AMOUNT, 0.6f}, {P_ZOOM, 0.2f}, END};
+static const ov_t F1[] = {   /* LISSAJOUS */
+    {P_xr, 3}, {P_yr, 2}, {P_xd, 0.08f}, {P_ma, 0.5f}, {P_rx, 0.2f}, {P_ry, 0.15f}, {P_tube, TU_P7}, {P_persist, 0.55f}, END};
+static const ov_t F2[] = {   /* RUTT-ETRA */
+    {P_scan, SC_RASTER}, {P_lines, 34}, {P_disp, 0.6f}, {P_zmod, 0.75f}, {P_fg, GE_RINGS}, {P_ff, 0.35f}, {P_fs, 0.35f},
+    {P_tilt, 0.55f}, {P_rx, 0}, {P_ry, 0.06f}, {P_persp, 0.7f}, {P_size, 1.05f}, {P_tube, TU_P31}, {P_persist, 0.3f},
+    {P_xa, 0.1f}, {P_ya, 0.15f}, {P_yr, 3}, {P_ma, 0}, END};
+static const ov_t F3[] = {   /* MANDALA */
+    {P_xr, 5}, {P_yr, 2}, {P_xd, 0.04f}, {P_yd, -0.03f}, {P_sym, 6}, {P_mir, 1}, {P_ma, 0.15f}, {P_rx, 0}, {P_ry, 0},
+    {P_xa, 0.75f}, {P_ya, 0.25f}, {P_size, 1.0f}, {P_tube, TU_P22}, {P_persist, 0.35f}, {P_xf, 0.2f}, {P_gain, 0.3f},
+    {P_focus, 0.2f}, END};
+static const ov_t F4[] = {   /* TUNNEL */
+    {P_scan, SC_POLAR}, {P_lines, 10}, {P_disp, 0.35f}, {P_fg, GE_SPOKES}, {P_ff, 0.5f}, {P_fs, 0.5f}, {P_fbm, 0.9f},
+    {P_fbz, 0.6f}, {P_fbr, 0.25f}, {P_rx, 0}, {P_ry, 0}, {P_ma, 0}, {P_xa, 0.4f}, {P_xr, 5}, {P_tube, TU_P31},
+    {P_persist, 0.6f}, {P_size, 0.4f}, {P_gain, 0.25f}, END};
+static const ov_t F5[] = {   /* HALFTONE */
+    {P_scan, SC_RASTER}, {P_lines, 46}, {P_disp, 0.3f}, {P_zmod, 0.9f}, {P_fg, GE_CHECKER}, {P_ff, 0.55f}, {P_fs, 0.25f},
+    {P_zs, SH_SQR}, {P_zr, 60}, {P_zg, 0.85f}, {P_zw, 0.45f}, {P_tilt, 0.2f}, {P_rx, 0}, {P_ry, 0}, {P_ma, 0},
+    {P_xa, 0}, {P_ya, 0}, {P_tube, TU_P4}, {P_persist, 0.35f}, {P_size, 1.1f}, END};
+static const ov_t F6[] = {   /* DEGAUSS */
+    {P_scan, SC_POLAR}, {P_lines, 12}, {P_disp, 0.5f}, {P_fg, GE_RINGS}, {P_ff, 0.7f}, {P_fs, -0.4f}, {P_xa, 0.5f},
+    {P_xr, 6}, {P_ya, 0.2f}, {P_yr, 2}, {P_rx, 0}, {P_ry, 0}, {P_ma, 0}, {P_tube, TU_P22}, {P_yoke, 0.7f},
+    {P_persist, 0.45f}, END};
+static const ov_t F7[] = {   /* VORTEX */
+    {P_xs, SH_TRI}, {P_xr, 2}, {P_ys, SH_SIN}, {P_yr, 3}, {P_xd, 0.2f}, {P_ma, 0.3f}, {P_sym, 3}, {P_fbm, 0.85f},
+    {P_fbz, -0.25f}, {P_fbr, 0.6f}, {P_rx, 0.1f}, {P_ry, 0.1f}, {P_size, 0.55f}, {P_tube, TU_P7}, {P_persist, 0.7f},
+    {P_xa, 0.7f}, {P_ya, 0.7f}, END};
+static const ov_t F8[] = {   /* SCOPE */
+    {P_xs, SH_AUDIO}, {P_ys, SH_AUDIO}, {P_xr, 1}, {P_yr, 1}, {P_xa, 0.9f}, {P_ya, 0.9f}, {P_ma, 0}, {P_rx, 0}, {P_ry, 0},
+    {P_tube, TU_P31}, {P_persist, 0.5f}, {P_focus, 0.25f}, END};
 static const ov_t *const FACTORY[NSCENE] = {F1, F2, F3, F4, F5, F6, F7, F8};
-static const char *const SCENE_NAME[NSCENE] = {"BARS", "TUNNEL", "MOIRE", "PLASMA", "KALEIDO", "BLOOM", "RASTER",
-                                               "CHECKER"};
-/* the eight scenes as one record: what plat_store keeps over a power-off */
-#define STORE_MAGIC 0x31534650u          /* "PFS1" */
+static const char *const SCENE_NAME[NSCENE] = {"LISSAJOUS", "RUTT-ETRA", "MANDALA", "TUNNEL", "HALFTONE", "DEGAUSS",
+                                               "VORTEX", "SCOPE"};
+/* the eight scenes as one record: what plat_store keeps over a power-off (PFS2: the beam engine's patch) */
+#define STORE_MAGIC 0x32534650u          /* "PFS2" */
 static struct {
     uint32_t magic, len, sum;
     uint8_t mine[NSCENE];                /* 1: a scene stored by hand (shown as PATCH n) */
@@ -140,9 +89,7 @@ static uint32_t factory_ask;             /* SAVE + HOME once: asks; again within
 static void scene_defaults(scene_t *s)
 {
     int i;
-    pl_memset(s, 0, sizeof *s);
-    for (i = 0; i < NPAR; i++) s->p[i] = PAR[i].def;
-    s->p[OP(0, O_LEVEL)] = 1.0f;
+    for (i = 0; i < PF_NP; i++) s->p[i] = pf_param[i].def;
 }
 
 static uint32_t rec_sum(void)            /* FNV-1a over everything after the sum */
@@ -153,7 +100,12 @@ static uint32_t rec_sum(void)            /* FNV-1a over everything after the sum
     return h;
 }
 
-static void scene_factory(scene_t *s, int k);
+static void scene_factory(scene_t *s, int k)
+{
+    const ov_t *o;
+    scene_defaults(s);
+    for (o = FACTORY[k]; o->id != 255u; o++) s->p[o->id] = o->v;
+}
 
 static const char *scene_name(int k)
 {
@@ -166,18 +118,17 @@ static const char *scene_name(int k)
 }
 
 /* the scenes from the flash (else the factory ones); a stored scene's values are checked, so a record of an
- * older build can never put a knob out of its range */
+ * older build can never put a knob out of its range (a PFS1 record of 0.2 is not read: the factory scenes) */
 static void scenes_load(void)
 {
     int i, k;
     if (plat_load(&rec, sizeof rec) == 0 && rec.magic == STORE_MAGIC && rec.len == sizeof rec && rec.sum == rec_sum()) {
         for (k = 0; k < NSCENE; k++) {
             if (!rec.mine[k]) { scene_factory(&scenes[k], k); continue; }
-            for (i = 0; i < NPAR; i++) {
+            for (i = 0; i < PF_NP; i++) {
                 float v = scenes[k].p[i];
-                if (!(v >= PAR[i].lo && v <= PAR[i].hi)) scenes[k].p[i] = PAR[i].def;
+                if (!(v >= pf_param[i].lo && v <= pf_param[i].hi)) scenes[k].p[i] = pf_param[i].def;
             }
-            for (i = 0; i < NDSC; i++) if (scenes[k].d[i] >= DSC_N[i]) scenes[k].d[i] = 0;
         }
         return;
     }
@@ -196,19 +147,9 @@ static int scenes_save(void)
 
 static const char *save_text(int rc) { return rc == 0 ? "SAVED" : rc == 1 ? "NOT SAVED: PLAYLOOP SONG" : "SAVE FAILED"; }
 
-static void scene_factory(scene_t *s, int k)
-{
-    const ov_t *o;
-    scene_defaults(s);
-    for (o = FACTORY[k]; o->id != 255u; o++) {
-        if (o->id >= 100u) s->d[o->id - 100u] = (uint8_t)(int)o->v;
-        else s->p[o->id] = o->v;
-    }
-}
-
 /* ------------------------------------------------------------------ performance keys (white 9..16, held) */
-enum { K_INVERT, K_FREEZE, K_STROBE, K_PUNCH, K_KALEIDO, K_HOLD, K_CLEAR, K_BLACK, NPERF };
-static const char *const PERF_NAME[NPERF] = {"INVERT", "FREEZE", "STROBE", "PUNCH", "KALEIDO", "HOLD", "CLEAR",
+enum { K_INVERT, K_FREEZE, K_STROBE, K_PUNCH, K_DEGAUSS, K_HOLD, K_CLEAR, K_BLACK, NPERF };
+static const char *const PERF_NAME[NPERF] = {"INVERT", "FREEZE", "STROBE", "PUNCH", "DEGAUSS", "HOLD", "CLEAR",
                                              "BLACKOUT"};
 
 /* ------------------------------------------------------------------ state */
@@ -217,12 +158,13 @@ static uint32_t perf, prev_keys, prev_buttons, now_ms, last_ms;
 static uint16_t master = 800;
 static uint32_t frame_no;                /* logical frames so far */
 static uint32_t rendered_frame;          /* the frame the last picture covered up to */
-static pf_vs_t vs;                       /* the synth state this frame */
-static float acc_phase[PF_NOSC], acc_angle[PF_NOSC], acc_hue, acc_warp;
+static pf_vs_t vs;                       /* the engine's state this frame */
+static float tt;                         /* the scene's time, seconds (at SPEED) */
+static float dg_s = 9.0f;                /* seconds since the degauss coil fired */
 static int first = 1;
 static pl_rng_t rng = {0x2545F491u};
 
-/* audio analysis (audio interrupt), as Quantum FM */
+/* audio analysis (audio interrupt), as Quantum FM; and the waveform: every 4th sample, the last 128 */
 static float sr = 44100.0f;
 static float a_low, a_high, k_atk, k_rel, k_slow;
 static float lp1, lp2, hpl, e_low, e_all, e_hi, slow_low, pk_all = 0.05f, pk_hi = 0.02f;
@@ -232,6 +174,10 @@ static volatile uint32_t kicks;
 static volatile float lvl_all, lvl_hi;
 static uint32_t kicks_seen;
 static float kick_env;
+#define WRING 128u
+static float wring[WRING];
+static volatile uint32_t wring_w;
+static uint32_t wdec;
 
 /* MIDI clock: its tempo drives the time (120 BPM = 1x) */
 static uint32_t mclk_ticks, mclk_win_ticks, mclk_win_ms, mclk_last_ms;
@@ -257,59 +203,37 @@ static void hud_show(const char *a, const char *b, float bar)
 
 static void par_text(char *b, int n, int p)
 {
+    const pf_param_t *q = &pf_param[p];
     float v = now_s.p[p];
-    switch (PAR[p].unit) {
-    case U_BIP: g_fmt(b, n, "%d", (int)(v * 100.0f + (v < 0.0f ? -0.5f : 0.5f))); break;
-    case U_DEG: g_fmt(b, n, "%d DEG", (int)(v * 360.0f + 0.5f) % 360); break;
-    case U_FREQ: {
-        int c = (int)(0.25f * pl_exp2f(v * 7.585f) * 10.0f + 0.5f);
-        g_fmt(b, n, "%d.%d", c / 10, c % 10);
-    } break;
-    case U_X: {
-        int c = (int)(v * 100.0f + 0.5f);
-        g_fmt(b, n, "%d.%d%dX", c / 100, c / 10 % 10, c % 10);
-    } break;
-    default: g_fmt(b, n, "%d", (int)(v * 100.0f + 0.5f)); break;
-    }
+    if (q->kind == PK_E) {
+        int x = (int)(v + 0.5f);
+        const char *t = p == P_scan ? SCAN_NAME[x] : p == P_fg ? GEOM_NAME[x] : p == P_tube ? TUBE_NAME[x] :
+                        p == P_mir ? (x ? "ON" : "OFF") : SHAPE_NAME[x];
+        pl_strncpy(b, t, (size_t)n);
+    } else if (q->kind == PK_I) g_fmt(b, n, "%d", (int)(v + 0.5f));
+    else if (q->lo < 0.0f) g_fmt(b, n, "%d", (int)(v * 100.0f + (v < 0.0f ? -0.5f : 0.5f)));
+    else g_fmt(b, n, "%d", (int)((v - q->lo) / (q->hi - q->lo) * 100.0f + 0.5f));
 }
 
 static void hud_par(int p)
 {
     char a[24], b[16];
-    if (PAR[p].page < NPAGE && PAR[p].page <= PG_C) g_fmt(a, sizeof a, "%s %s", PAGE_NAME[PAR[p].page] + 4, PAR[p].name);
-    else pl_strncpy(a, PAR[p].name, sizeof a);
+    const pf_param_t *q = &pf_param[p];
+    const char *pg = page < 3 ? PAGES[page].name + 4 : page == 3 ? "MOD" : 0;   /* X, Y, Z, MOD before the name */
+    if (pg && (p < P_scan)) g_fmt(a, sizeof a, "%s %s", pg, q->name);
+    else pl_strncpy(a, q->name, sizeof a);
     par_text(b, sizeof b, p);
-    hud_show(a, b, (now_s.p[p] - PAR[p].lo) / (PAR[p].hi - PAR[p].lo));
-}
-
-static void hud_dsc(int d)
-{
-    char b[16];
-    const char *a = "", *v = b;
-    int x = now_s.d[d];
-    if (d <= D_SHAPE2) { a = d == 0 ? "A SHAPE" : d == 1 ? "B SHAPE" : "C SHAPE"; v = SHAPE_NAME[x]; }
-    else if (d <= D_GEOM2) { a = d == 3 ? "A GEOMETRY" : d == 4 ? "B GEOMETRY" : "C GEOMETRY"; v = GEOM_NAME[x]; }
-    else if (d == D_MIX) { a = "MIXER"; v = MIX_NAME[x]; }
-    else if (d == D_FBMODE) { a = "FB MODE"; v = FBMODE_NAME[x]; }
-    else if (d == D_SYM) { a = "SYMMETRY"; v = SYM_NAME[x]; }
-    else { a = "POSTERIZE"; if (x < 2) v = "OFF"; else g_fmt(b, sizeof b, "%d", x); }
-    hud_show(a, v, -1.0f);
+    hud_show(a, b, q->kind == PK_E ? -1.0f : (now_s.p[p] - q->lo) / (q->hi - q->lo));
 }
 
 /* ------------------------------------------------------------------ init */
 void pf_app_init(float sample_rate)
 {
-    int i, k;
     sr = sample_rate;
-    for (i = 0; i < PF_NOSC; i++)
-        for (k = 0; k < NOP; k++) {
-            PAR[OP(i, k)] = OSC_PARS[k];
-            PAR[OP(i, k)].page = (uint8_t)(PG_A + i);
-        }
-    for (i = 3 * NOP; i < NPAR; i++) PAR[i] = REST_PARS[i - 3 * NOP];
     scenes_load();
     now_s = scenes[0];
     target = now_s;
+    pl_memcpy(vs.p, now_s.p, sizeof vs.p);
     a_low = 1.0f - pl_expf(-PL_TWO_PI * 150.0f / sr);
     a_high = 1.0f - pl_expf(-PL_TWO_PI * 3000.0f / sr);
     k_atk = 1.0f - pl_expf(-1.0f / (0.003f * sr));
@@ -324,7 +248,7 @@ void pf_app_init(float sample_rate)
     pf_dirty_y1 = PF_H - 1;
 }
 
-/* ------------------------------------------------------------------ audio (as Quantum FM) */
+/* ------------------------------------------------------------------ audio (as Quantum FM), and the waveform */
 void pf_app_audio(float *l, float *r, int n)
 {
     int i;
@@ -351,6 +275,7 @@ void pf_app_audio(float *l, float *r, int n)
             kick_armed = 0;
             kicks = kicks + 1u;
         }
+        if (++wdec >= 4u) { wdec = 0; wring[wring_w & (WRING - 1u)] = m; wring_w = wring_w + 1u; }
         l[i] *= g;
         r[i] *= g;
     }
@@ -364,6 +289,13 @@ void pf_app_audio(float *l, float *r, int n)
 
 /* ------------------------------------------------------------------ MIDI */
 static void recall(int k);
+static void set_par(int p, float v)
+{
+    const pf_param_t *q = &pf_param[p];
+    v = pl_clampf(v, q->lo, q->hi);
+    if (q->kind != PK_F) v = pl_floorf(v + 0.5f);
+    now_s.p[p] = target.p[p] = v;
+}
 
 void pf_midi(uint8_t st, uint8_t d1, uint8_t d2)
 {
@@ -373,14 +305,9 @@ void pf_midi(uint8_t st, uint8_t d1, uint8_t d2)
         if (d1 >= 36u && d1 < 36u + NSCENE) recall(d1 - 36);
         return;
     }
-    if ((st & 0xF0u) == 0xB0u) {
-        if (d1 >= 20u && d1 < 20u + NPAR) {             /* CC 20..: every knob, in PAR order */
-            int p = d1 - 20;
-            now_s.p[p] = target.p[p] = PAR[p].lo + (PAR[p].hi - PAR[p].lo) * (float)d2 / 127.0f;
-        } else if (d1 >= 70u && d1 < 70u + NDSC) {     /* CC 70..79: the choices */
-            int d = d1 - 70;
-            now_s.d[d] = target.d[d] = (uint8_t)(d2 * DSC_N[d] / 128);
-        }
+    if ((st & 0xF0u) == 0xB0u && d1 >= 20u && d1 < 20u + PF_NP) {   /* CC 20..70: the patch, in its order */
+        const pf_param_t *q = &pf_param[d1 - 20];
+        set_par(d1 - 20, q->lo + (q->hi - q->lo) * (float)d2 / 127.0f);
     }
 }
 
@@ -398,111 +325,131 @@ static void clock_track(uint32_t ms)
     }
 }
 
-/* ------------------------------------------------------------------ scenes: recall, store, dice */
+
+/* ------------------------------------------------------------------ scenes: recall, dice */
 static void recall(int k)
 {
+    int i;
     target = scenes[k];
-    now_s.p[P_RATE] = target.p[P_RATE];
-    pl_memcpy(now_s.d, target.d, sizeof now_s.d);       /* choices at once, knobs glide */
+    for (i = 0; i < PF_NP; i++)                         /* choices and whole numbers at once, the rest glides */
+        if (pf_param[i].kind != PK_F || i == P_speed) now_s.p[i] = target.p[i];
     gliding = 1;
     scene_cur = k;
     hud_show(scene_name(k), "", -1.0f);
 }
 
 static float rnd(float lo, float hi) { return lo + (hi - lo) * pl_rng_unit(&rng); }
+static int rndi(int lo, int hi) { return pl_rng_range(&rng, lo, hi); }
+static int coin(float p) { return pl_rng_unit(&rng) < p; }
 
+/* the dice (viewer/beam.html's dice): a new patch with taste; TUBE's REACT and the SPEED stay */
 static void dice(void)
 {
-    int i;
+    static const uint8_t RAT[] = {1, 2, 3, 4, 5, 6, 7};
     scene_t s;
+    float *p = s.p;
+    int sc;
     scene_defaults(&s);
-    for (i = 0; i < PF_NOSC; i++) {
-        s.p[OP(i, O_FREQ)] = rnd(0.2f, 0.8f);
-        s.p[OP(i, O_ANGLE)] = rnd(0.0f, 1.0f);
-        s.p[OP(i, O_SPEED)] = rnd(-0.6f, 0.6f);
-        s.p[OP(i, O_MOD)] = rnd(0.0f, 0.7f) * (float)(int)(pl_rng_next(&rng) & 1u);
-        s.p[OP(i, O_LEVEL)] = i == 0 ? 1.0f : rnd(0.0f, 1.0f) * (float)(pl_rng_next(&rng) % 3u != 0u);
-        s.p[OP(i, O_SPIN)] = rnd(-0.3f, 0.3f) * (float)(int)(pl_rng_next(&rng) & 1u);
-        s.p[OP(i, O_WIDTH)] = (pl_rng_next(&rng) & 1u) ? 0.5f : rnd(0.1f, 0.9f);
-        s.d[D_SHAPE0 + i] = (uint8_t)(pl_rng_next(&rng) % PF_NSHAPE);
-        s.d[D_GEOM0 + i] = (uint8_t)(pl_rng_next(&rng) % PF_NGEOM);
+    sc = coin(0.45f) ? SC_VECTOR : rndi(1, 3);
+    p[P_scan] = (float)sc;
+    p[P_xs] = (float)(coin(0.6f) ? SH_SIN : rndi(0, 3));
+    p[P_ys] = (float)(coin(0.6f) ? SH_SIN : rndi(0, 3));
+    p[P_xr] = RAT[rndi(0, 6)];
+    p[P_yr] = RAT[rndi(0, 6)];
+    p[P_xd] = rnd(-0.2f, 0.2f);
+    p[P_yd] = rnd(-0.2f, 0.2f);
+    p[P_xf] = coin(0.3f) ? rnd(0.0f, 0.5f) : 0.0f;
+    p[P_yf] = coin(0.2f) ? rnd(0.0f, 0.4f) : 0.0f;
+    p[P_xa] = rnd(0.3f, 0.9f);
+    p[P_ya] = rnd(0.3f, 0.9f);
+    p[P_zs] = (float)rndi(0, 3);
+    p[P_zr] = (float)rndi(2, 60);
+    p[P_zg] = coin(0.3f) ? rnd(0.3f, 0.9f) : 0.0f;
+    p[P_zw] = rnd(0.25f, 0.75f);
+    p[P_ms] = (float)rndi(0, 3);
+    p[P_mr] = (float)rndi(1, 5);
+    p[P_ma] = coin(0.5f) ? rnd(0.0f, 0.6f) : 0.0f;
+    p[P_lines] = (float)rndi(8, 48);
+    p[P_disp] = sc ? rnd(0.15f, 0.7f) : (coin(0.4f) ? rnd(0.0f, 0.4f) : 0.0f);
+    p[P_zmod] = sc ? rnd(0.2f, 0.9f) : 0.0f;
+    p[P_fg] = (float)rndi(0, 3);
+    p[P_ff] = rnd(0.2f, 0.7f);
+    p[P_fs] = rnd(-0.5f, 0.5f);
+    p[P_fw] = rnd(0.0f, 0.5f);
+    p[P_sym] = coin(0.35f) ? (float)rndi(2, 6) : 1.0f;
+    p[P_mir] = coin(0.25f) ? 1.0f : 0.0f;
+    p[P_echo] = coin(0.25f) ? (float)rndi(1, 3) : 0.0f;
+    p[P_tilt] = sc ? rnd(0.0f, 0.6f) : 0.0f;
+    p[P_rx] = coin(0.5f) ? rnd(-0.25f, 0.25f) : 0.0f;
+    p[P_ry] = coin(0.5f) ? rnd(-0.25f, 0.25f) : 0.0f;
+    p[P_size] = rnd(0.6f, 1.05f);
+    p[P_fbm] = coin(0.35f) ? rnd(0.4f, 0.85f) : 0.0f;
+    p[P_fbz] = rnd(-0.5f, 0.6f);
+    p[P_fbr] = rnd(-0.5f, 0.5f);
+    p[P_tube] = (float)rndi(0, 3);
+    p[P_persist] = rnd(0.25f, 0.6f);
+    p[P_focus] = rnd(0.15f, 0.45f);
+    /* restraint: what crowds the screen gets less gain (busy scenes were the ones that went white) */
+    {
+        float busy = (float)(int)p[P_sym] * (p[P_mir] > 0.5f ? 2.0f : 1.0f) * (1.0f + p[P_echo]) + p[P_fbm] * 3.0f +
+                     (sc ? p[P_lines] / 16.0f : 0.0f);
+        p[P_gain] = pl_clampf(0.6f - 0.04f * busy + rnd(-0.08f, 0.08f), 0.2f, 0.6f);
     }
-    s.d[D_MIX] = (uint8_t)(pl_rng_next(&rng) % PF_NMIX);
-    s.d[D_FBMODE] = (uint8_t)(pl_rng_next(&rng) % PF_NFBMODE);
-    s.d[D_SYM] = (uint8_t)(pl_rng_next(&rng) % 3u == 0u ? pl_rng_next(&rng) % PF_NSYM : 0u);
-    s.p[P_HUE] = rnd(0.0f, 1.0f);
-    s.p[P_SPREAD] = rnd(0.2f, 2.0f);
-    s.p[P_SAT] = rnd(0.5f, 1.0f);
-    s.p[P_CONTRAST] = rnd(0.9f, 1.8f);
-    s.p[P_AMOUNT] = rnd(0.3f, 0.85f);
-    s.p[P_ZOOM] = rnd(-0.4f, 0.4f);
-    s.p[P_ROTATE] = rnd(-0.4f, 0.4f);
-    s.p[P_FBHUE] = rnd(-0.3f, 0.3f);
-    s.p[P_RATE] = now_s.p[P_RATE];
-    s.p[P_REACT] = now_s.p[P_REACT];
+    p[P_speed] = now_s.p[P_speed];
+    p[P_react] = now_s.p[P_react];
     target = s;
-    pl_memcpy(now_s.d, s.d, sizeof now_s.d);
+    {
+        int i;
+        for (i = 0; i < PF_NP; i++)
+            if (pf_param[i].kind != PK_F) now_s.p[i] = target.p[i];
+    }
     gliding = 1;
     hud_show("DICE", "", -1.0f);
 }
 
-/* ------------------------------------------------------------------ the knobs -> the synth state */
-static float bip2(float v, float range) { return (v < 0.0f ? -v * v : v * v) * range; }   /* fine near 0 */
-
+/* ------------------------------------------------------------------ the knobs -> the engine's state */
+static float twave;                      /* (the stand-in waveform without an input) */
 static void make_state(float dt)
 {
-    const float *p = now_s.p;
-    float R = p[P_REACT], la = pl_clampf(lvl_all, 0.0f, 1.5f), lh = pl_clampf(lvl_hi, 0.0f, 1.5f);
-    float t = dt * p[P_RATE] * (mclk_bpm > 0.0f ? mclk_bpm / 120.0f : 1.0f);
+    float clk = mclk_bpm > 0.0f ? mclk_bpm / 120.0f : 1.0f;
+    float t = dt * (0.25f + now_s.p[P_speed] * 1.5f) * clk;
+    float hold, blk;
     int i;
     if (!running || (perf & (1u << K_FREEZE))) t = 0.0f;
-    for (i = 0; i < PF_NOSC; i++) {
-        acc_phase[i] = pl_wrap01(acc_phase[i] + bip2(p[OP(i, O_SPEED)], 3.0f) * t);
-        acc_angle[i] = pl_wrap01(acc_angle[i] + bip2(p[OP(i, O_SPIN)], 0.5f) * t);
-        vs.shape[i] = now_s.d[D_SHAPE0 + i];
-        vs.geom[i] = now_s.d[D_GEOM0 + i];
-        vs.freq[i] = 0.25f * pl_exp2f(p[OP(i, O_FREQ)] * 7.585f);
-        vs.angle[i] = pl_wrap01(p[OP(i, O_ANGLE)] + acc_angle[i]);
-        vs.phase[i] = acc_phase[i];
-        vs.mod[i] = p[OP(i, O_MOD)];
-        vs.level[i] = p[OP(i, O_LEVEL)];
-        vs.width[i] = p[OP(i, O_WIDTH)];
+    tt += t;
+    if (tt >= 16.0f * 16000.0f) tt -= 16.0f * 16000.0f;
+    pl_memcpy(vs.p, now_s.p, sizeof vs.p);
+    vs.tt_hi = pl_floorf(tt / 16.0f);
+    vs.tt_lo = tt - vs.tt_hi * 16.0f;
+    vs.lv = pl_clampf(lvl_all, 0.0f, 2.0f);
+    vs.hi = pl_clampf(lvl_hi, 0.0f, 2.0f);
+    vs.kick = kick_env;
+    /* the waveform: the last 128 (every 4th) samples, as 32, scaled to the input's peak */
+    if (plat_input_state() != 0 || pk_all > 0.021f) {
+        uint32_t w = wring_w;
+        float k = 0.8f / pk_all;
+        for (i = 0; i < PF_NWAVE; i++) {
+            uint32_t j = w - WRING + (uint32_t)i * 4u;
+            vs.wave[i] = pl_clampf(wring[j & (WRING - 1u)] * k, -1.0f, 1.0f);
+        }
+    } else {                             /* no input: a slow, living stand-in */
+        twave += dt;
+        for (i = 0; i < PF_NWAVE; i++) {
+            float x = (float)i / (float)PF_NWAVE;
+            vs.wave[i] = 0.7f * pl_fsin01(x) + 0.25f * pl_fsin01(pl_wrap01(3.0f * x + twave * 0.21f));
+        }
     }
-    acc_hue = pl_wrap01(acc_hue + bip2(p[P_DRIFT], 0.25f) * t);
-    acc_warp = pl_wrap01(acc_warp + bip2(p[P_WSPEED], 0.5f) * t);
-    vs.mix = now_s.d[D_MIX];
-    vs.poster = now_s.d[D_POSTER] >= 2u ? now_s.d[D_POSTER] : 0u;
-    vs.contrast = p[P_CONTRAST];
-    vs.hue = pl_wrap01(p[P_HUE] + acc_hue + R * lh * 0.12f);
-    vs.spread = p[P_SPREAD];
-    vs.sat = p[P_SAT];
-    vs.bright = pl_clampf(p[P_BRIGHT] * (1.0f + R * kick_env * 0.6f), 0.0f, 2.0f);
-    vs.fbmode = now_s.d[D_FBMODE];
-    {
-        float a = 1.0f - pl_powf(1.0f - p[P_AMOUNT], 2.5f);   /* the top of the knob is where trails live */
-        vs.fb_amt = pl_minf(a, 0.995f);
-    }
-    vs.fb_zoom = 1.0f + bip2(p[P_ZOOM], 0.08f) + R * kick_env * 0.03f;
-    vs.fb_rot = bip2(p[P_ROTATE], 0.01f);
-    vs.fb_dx = bip2(p[P_SHIFTX], 0.02f);
-    vs.fb_dy = bip2(p[P_SHIFTY], 0.02f);
-    vs.fb_hue = bip2(p[P_FBHUE], 0.03f);
-    vs.fb_key = p[P_KEY];
-    vs.mod[0] = pl_clampf(vs.mod[0] + R * la * 0.4f, 0.0f, 1.0f);
-    vs.sym = now_s.d[D_SYM];
-    vs.scale = pl_exp2f(p[P_SCALE] * 2.0f);
-    vs.warp = p[P_WARP];
-    vs.warp_ph = acc_warp;
-    vs.scan = p[P_SCAN];
-    vs.invert = (perf & (1u << K_INVERT)) != 0u;
-    vs.clear = first || (perf & (1u << K_CLEAR)) != 0u;
-    first = 0;
     /* the performance keys */
-    if (perf & (1u << K_STROBE) && (frame_no & 4u)) vs.bright = 0.0f;
-    if (perf & (1u << K_PUNCH)) { vs.fb_zoom = 1.06f; vs.bright = pl_minf(vs.bright * 1.4f, 2.0f); }
-    if (perf & (1u << K_KALEIDO)) vs.sym = SY_KALEIDO;
-    if (perf & (1u << K_HOLD)) vs.fb_amt = 1.0f;
-    if (perf & (1u << K_BLACK)) vs.bright = 0.0f;
+    hold = (perf & (1u << K_HOLD)) ? 1.0f : 0.0f;
+    blk = (perf & (1u << K_BLACK)) || ((perf & (1u << K_STROBE)) && (frame_no & 4u)) || hold > 0.0f;
+    if (hold > 0.0f) vs.p[P_persist] = 1.0f;
+    if (perf & (1u << K_PUNCH)) vs.kick = 1.0f;
+    dg_s += dt;
+    vs.dg = dg_s < 3.0f ? 1.6f * pl_expf(-dg_s * 1.6f) : 0.0f;
+    vs.inv = (perf & (1u << K_INVERT)) != 0u;
+    vs.blk = (uint8_t)(blk ? 1 : 0);
+    vs.clr = (uint8_t)(first || (perf & (1u << K_CLEAR | 1u << K_BLACK)) != 0u);   /* (blackout: the screen dark at once) */
+    first = 0;
 }
 
 const struct pf_vs *pf_app_state(uint32_t *frame)
@@ -522,10 +469,21 @@ static void leds(void)
     pf_leds[B_PLAY] = running ? (mclk_bpm > 0.0f ? LED_MID : LED_ON) : LED_BREATH;
     pf_leds[B_ARP] = st == 2 ? LED_ON : st == 1 ? LED_BREATH : LED_OFF;
     pf_leds[B_GLO] = hud_on ? LED_ON : LED_GLOW;
-    pf_leds[B_FX] = LED_GLOW;
+    pf_leds[B_FX] = PAGES[page].knob[4] != NO ? LED_MID : LED_OFF;
     pf_leds[B_SAVE] = LED_GLOW;
     pf_leds[B_REC] = LED_GLOW;
     pf_leds[B_OCTDN] = pf_leds[B_OCTUP] = LED_GLOW;
+}
+
+static void turn(int p, int c)
+{
+    const pf_param_t *q = &pf_param[p];
+    float step = q->kind == PK_F ? (q->hi - q->lo) / 100.0f : 1.0f;
+    if (q->kind == PK_E) {               /* choices wrap round */
+        int n = (int)(q->hi - q->lo) + 1, v = ((int)(now_s.p[p] + 0.5f) + (c > 0 ? 1 : -1) + n) % n;
+        now_s.p[p] = target.p[p] = (float)v;
+    } else set_par(p, now_s.p[p] + (float)c * step);
+    hud_par(p);
 }
 
 int pf_app_frame(const pf_input_t *in, uint32_t ms)
@@ -554,7 +512,6 @@ int pf_app_frame(const pf_input_t *in, uint32_t ms)
         pf_dirty_y1 = PF_H - 1;
         return 1;
     }
-
     /* white keys: 1..8 the scenes (SAVE held: store), 9..16 the performance keys */
     for (i = 0; i < 16u; i++) {
         uint32_t bit = 1u << WK[i];
@@ -574,18 +531,21 @@ int pf_app_frame(const pf_input_t *in, uint32_t ms)
         } else {
             uint32_t b = 1u << (i - 8u);
             if (in->keys & bit) {
-                if (!(perf & b)) hud_show(PERF_NAME[i - 8u], "", -1.0f);
+                if (!(perf & b)) {
+                    hud_show(PERF_NAME[i - 8u], "", -1.0f);
+                    if (i - 8u == K_DEGAUSS) dg_s = 0.0f;   /* the coil fires on the press */
+                }
                 perf |= b;
             } else perf &= ~b;
         }
     }
-    /* black keys 1..6: the pages */
+    /* black keys 1..8: the pages */
     for (i = 0; i < NPAGE; i++)
-        if (down & (1u << BK[i])) { page = (int)i; hud_show(PAGE_NAME[page], "", -1.0f); }
+        if (down & (1u << BK[i])) { page = (int)i; hud_show(PAGES[page].name, "", -1.0f); }
 
     /* buttons */
-    if (bdown & (1u << B_OCTDN)) { page = (page + NPAGE - 1) % NPAGE; hud_show(PAGE_NAME[page], "", -1.0f); }
-    if (bdown & (1u << B_OCTUP)) { page = (page + 1) % NPAGE; hud_show(PAGE_NAME[page], "", -1.0f); }
+    if (bdown & (1u << B_OCTDN)) { page = (page + NPAGE - 1) % NPAGE; hud_show(PAGES[page].name, "", -1.0f); }
+    if (bdown & (1u << B_OCTUP)) { page = (page + 1) % NPAGE; hud_show(PAGES[page].name, "", -1.0f); }
     if (bdown & (1u << B_PLAY)) { running = !running; hud_show(running ? "RUN" : "HOLD", "", -1.0f); }
     if (bdown & (1u << B_REC)) dice();
     if (bdown & (1u << B_GLO)) hud_on = !hud_on;
@@ -615,51 +575,25 @@ int pf_app_frame(const pf_input_t *in, uint32_t ms)
         st_prev = st0;
     }
 
-    /* encoders: K1..K4 the page's knobs (FX held: the second four), SELECT the rate, ALGORITHM / PRESETS the
+    /* encoders: K1..K4 the page's knobs (FX held: the second four), SELECT the speed, ALGORITHM / PRESETS the
      * page's choices. A turned knob stops the glide for that knob only. */
     for (k = E_K1; k <= E_K4; k++) {
-        int c = in->enc[k], slot = (int)(k - E_K1) + (fx ? 4 : 0), p;
-        if (!c) continue;
-        for (p = 0; p < NPAR; p++)
-            if (PAR[p].page == page && PAR[p].slot == slot) break;
-        if (p == NPAR) continue;
-        if (PAR[p].unit == U_DEG) now_s.p[p] = pl_wrap01(now_s.p[p] + (float)c * PAR[p].click);
-        else now_s.p[p] = pl_clampf(now_s.p[p] + (float)c * PAR[p].click, PAR[p].lo, PAR[p].hi);
-        target.p[p] = now_s.p[p];
-        hud_par(p);
+        int c = in->enc[k], p = PAGES[page].knob[(int)(k - E_K1) + (fx ? 4 : 0)];
+        if (c && p != NO) turn(p, c);
     }
-    if (in->enc[E_SELECT]) {
-        now_s.p[P_RATE] = target.p[P_RATE] =
-            pl_clampf(now_s.p[P_RATE] + (float)in->enc[E_SELECT] * PAR[P_RATE].click, 0.0f, 4.0f);
-        hud_par(P_RATE);
-    }
-    {
-        int ds[2] = {PAGE_ALGO[page], PAGE_PRESETS[page]}, c[2] = {in->enc[E_ALGO], in->enc[E_PRESETS]}, j;
-        for (j = 0; j < 2; j++) {
-            int d = ds[j], v;
-            if (d < 0 || !c[j]) continue;
-            v = pl_clampi((int)now_s.d[d] + (c[j] > 0 ? 1 : -1), 0, DSC_N[d] - 1);
-            if (d == D_POSTER && v == 1) v = c[j] > 0 ? 2 : 0;
-            now_s.d[d] = target.d[d] = (uint8_t)v;
-            hud_dsc(d);
-        }
-    }
+    if (in->enc[E_SELECT]) turn(P_speed, in->enc[E_SELECT]);
+    if (in->enc[E_ALGO] && PAGES[page].algo != NO) turn(PAGES[page].algo, in->enc[E_ALGO]);
+    if (in->enc[E_PRESETS] && PAGES[page].presets != NO) turn(PAGES[page].presets, in->enc[E_PRESETS]);
 
-    /* the glide to a recalled scene: ~0.5 s */
+    /* the glide to a recalled scene: ~0.5 s (numbers only; choices jumped) */
     if (gliding) {
         float diff = 0.0f;
         int p;
-        for (p = 0; p < NPAR; p++) {
+        for (p = 0; p < PF_NP; p++) {
             float a = now_s.p[p], b = target.p[p];
-            if (PAR[p].unit == U_DEG) {                 /* angles the short way round */
-                float d = b - a;
-                d -= pl_floorf(d + 0.5f);
-                now_s.p[p] = pl_wrap01(a + 0.12f * d);
-                diff += pl_absf(d);
-            } else {
-                now_s.p[p] = a + 0.12f * (b - a);
-                diff += pl_absf(b - a);
-            }
+            if (pf_param[p].kind != PK_F) { now_s.p[p] = b; continue; }
+            now_s.p[p] = a + 0.12f * (b - a);
+            diff += pl_absf(b - a);
         }
         if (diff < 0.002f) { now_s = target; gliding = 0; }
     }
@@ -691,7 +625,7 @@ void pf_frame_begin(void)
     n = (int)(frame_no - rendered_frame);
     rendered_frame = frame_no;
     pf_synth_begin(&vs, n);
-    vs.clear = 0;
+    vs.clr = 0;
 }
 
 int pf_frame_work(int rows) { return spl_lat ? 1 : pf_synth_work(rows); }

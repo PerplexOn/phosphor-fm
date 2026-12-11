@@ -9,6 +9,7 @@
 #include "pl_gfx.h"
 #include "pl_math.h"
 #include "pl_port.h"
+#include "pf_synth.h"
 
 #define W 240
 #define GW2 120
@@ -34,10 +35,11 @@
 #define BR 14
 #define WY 140
 
-static uint8_t S[W * W] PL_POOL;         /* this picture's brightness */
-static uint8_t B[W * W] PL_POOL;         /* the beam's phosphor (decays) */
-static uint8_t G[GW2 * GW2] PL_POOL;     /* the glow, at half size */
-static uint8_t T[GW2 * GW2] PL_POOL;     /* (the blur's other buffer) */
+/* the buffers: the beam engine's, which does not run during the intro (pf_synth_scratch) */
+static uint8_t *S;                       /* this picture's brightness, W x W */
+static uint8_t *B;                       /* the beam's phosphor (decays), W x W */
+static uint8_t *G;                       /* the glow, at half size */
+static uint8_t *T;                       /* (the blur's other buffer) */
 static uint32_t t0, last;
 static float tm, beam_t, beam_ph;
 static int active, skipped;
@@ -143,13 +145,16 @@ static void glow(void)
 
 void pf_splash_start(uint32_t ms)
 {
+    uint8_t *m = (uint8_t *)pf_synth_scratch(2u * W * W + 2u * GW2 * GW2);
+    if (!m) return;                      /* (no intro) */
+    S = m; B = S + W * W; G = B + W * W; T = G + GW2 * GW2;
     t0 = last = ms;
     tm = 0.0f;
     beam_t = 0.0f;
     beam_ph = 0.0f;
     active = 1;
     skipped = 0;
-    pl_memset(B, 0, sizeof B);
+    pl_memset(B, 0, (size_t)W * W);
 }
 
 int pf_splash_active(void) { return active; }
@@ -200,7 +205,7 @@ int pf_splash_update(uint32_t ms, int any_key)
     }
 
     /* this picture */
-    pl_memset(S, 0, sizeof S);
+    pl_memset(S, 0, (size_t)W * W);
     if (flash > 0.0f) {                                  /* the raster's own glow while it switches */
         int v = (int)(flash * 120.0f);
         rect(0, 0, W, W, v);

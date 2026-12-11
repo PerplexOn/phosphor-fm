@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <stddef.h>
 #include "../firmware/phosphor/fm1_mirror.h"
 #include "pf_synth.h"
 
@@ -22,15 +23,24 @@ static void some_state(pf_vs_t *v)
 {
     int i;
     memset(v, 0, sizeof *v);
-    for (i = 0; i < PF_NOSC; i++) {
-        v->shape[i] = (uint8_t)(i + 1); v->geom[i] = (uint8_t)(3 - i);
-        v->freq[i] = 1.5f + 7.0f * (float)i; v->angle[i] = 0.1f + 0.3f * (float)i; v->phase[i] = 0.9f - 0.2f * (float)i;
-        v->mod[i] = 0.25f * (float)i; v->level[i] = 1.0f - 0.3f * (float)i; v->width[i] = 0.2f + 0.25f * (float)i;
+    for (i = 0; i < PF_NP; i++) {
+        const pf_param_t *q = &pf_param[i];
+        float t = 0.2f + 0.6f * (float)((i * 37) % 11) / 10.0f;
+        v->p[i] = q->kind == PK_F ? q->lo + (q->hi - q->lo) * t : (float)(int)(q->lo + (q->hi - q->lo) * t + 0.5f);
     }
-    v->mix = MX_DIFF; v->poster = 5; v->contrast = 1.7f; v->hue = 0.42f; v->spread = 2.2f; v->sat = 0.6f;
-    v->bright = 1.3f; v->fbmode = FB_MIX; v->fb_amt = 0.93f; v->fb_zoom = 1.012f; v->fb_rot = -0.004f;
-    v->fb_dx = 0.003f; v->fb_dy = -0.011f; v->fb_hue = 0.02f; v->fb_key = 0.35f; v->sym = SY_KALEIDO; v->scale = 1.4f;
-    v->warp = 0.3f; v->warp_ph = 0.77f; v->scan = 0.5f; v->invert = 1; v->clear = 0;
+    v->tt_hi = 37.0f; v->tt_lo = 9.123f; v->lv = 0.7f; v->hi = 1.3f; v->kick = 0.45f; v->dg = 0.8f;
+    for (i = 0; i < PF_NWAVE; i++) v->wave[i] = 0.9f * sinf((float)i * 0.5f);
+    v->inv = 1; v->clr = 0; v->blk = 1;
+}
+
+/* a field's value as a number (the patch's whole numbers and choices are floats, the flags bytes) */
+static float field_val(const pf_vs_t *s, const pf_field_t *f)
+{
+    const uint8_t *b = (const uint8_t *)s + f->off;
+    float x;
+    if (f->kind == PF_F_BYTE && f->off >= sizeof s->p + offsetof(pf_vs_t, p)) return (float)*b;
+    memcpy(&x, b, 4);
+    return x;
 }
 
 /* the parameter stream: one clean SysEx, every field back within its 14-bit step; the viewer's test data */
@@ -50,13 +60,9 @@ static void test_params(const char *dir)
     CHECK(pf_unpack(&b, &fr, m, n));
     CHECK(fr == 12345u);
     for (i = 0; i < nf; i++) {
-        const uint8_t *pa = (const uint8_t *)&a + f[i].off, *pb = (const uint8_t *)&b + f[i].off;
-        if (f[i].kind == PF_F_BYTE) CHECK(*pa == *pb);
-        else {
-            float x, y;
-            memcpy(&x, pa, 4); memcpy(&y, pb, 4);
-            CHECK(fabsf(x - y) <= (f[i].hi - f[i].lo) / 16383.0f);
-        }
+        float x = field_val(&a, &f[i]), y = field_val(&b, &f[i]);
+        if (f[i].kind == PF_F_BYTE) CHECK(x == y);
+        else CHECK(fabsf(x - y) <= (f[i].hi - f[i].lo) / 16383.0f);
     }
     { const uint8_t hp[4] = {0x7D, 'F', 'S', 0x30}; CHECK(mir_parse(hp, 4) == MIR_PARAMS); }
     if (dir) {   /* the packet, and what it decodes to, for fm1-mirror's test-params.mjs */
@@ -66,13 +72,10 @@ static void test_params(const char *dir)
         o = fopen(path, "wb"); fwrite(m, 1, n, o); fclose(o);
         snprintf(path, sizeof path, "%s/test-params.json", dir);
         o = fopen(path, "w");
-        fprintf(o, "{\"frame\": %u, \"fields\": [", (unsigned)fr);
-        for (i = 0; i < nf; i++) {
-            const uint8_t *pb = (const uint8_t *)&b + f[i].off;
-            float y;
-            if (f[i].kind == PF_F_BYTE) y = (float)*pb; else memcpy(&y, pb, 4);
-            fprintf(o, "%s%.6f", i ? ", " : "", (double)y);
-        }
+        fprintf(o, "{\"frame\": %u, \"names\": [", (unsigned)fr);
+        for (i = 0; i < nf; i++) fprintf(o, "%s\"%s\"", i ? ", " : "", f[i].name);
+        fprintf(o, "], \"fields\": [");
+        for (i = 0; i < nf; i++) fprintf(o, "%s%.6f", i ? ", " : "", (double)field_val(&b, &f[i]));
         fprintf(o, "]}\n");
         fclose(o);
     }
