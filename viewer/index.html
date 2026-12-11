@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<title>Phosphor FM: HD output</title>
+<meta name="description" content="The HD video output of Phosphor FM, the video synthesizer for the M-VAVE FM-1.">
+<style>
+  /* Phosphor FM's output. The picture, edge to edge, on black; around it only what a CRT would glow with:
+   * P1 phosphor green, a soft bloom, scanlines over the controls. The controls step aside while it plays. */
+  :root { --g: #7CFFA0; --g2: #2BFF6A; --dim: rgba(124, 255, 160, .55); --faint: rgba(124, 255, 160, .18);
+    --glow: 0 0 6px rgba(43, 255, 106, .65), 0 0 18px rgba(43, 255, 106, .25); color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--g); overflow: hidden; }
+  body { -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; cursor: default;
+    font: 600 12px/1.35 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .1em; }
+  body.hide { cursor: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .scan { position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+    background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, .32) 0 1px, transparent 1px 3px); }
+
+  /* ---- the start: the name on the tube, three steps, one key */
+  #intro { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; transition: opacity .5s; }
+  body.live #intro, body.hide #intro { opacity: 0; pointer-events: none; }
+  #tube { position: relative; width: min(560px, 100%); padding: clamp(22px, 5vmin, 40px);
+    background: radial-gradient(120% 90% at 50% 40%, rgba(8, 34, 16, .9), rgba(0, 0, 0, .92) 70%);
+    border: 1px solid var(--faint); border-radius: 18px / 22px;
+    box-shadow: inset 0 0 60px rgba(43, 255, 106, .08), 0 0 0 6px #050805, 0 0 0 7px var(--faint); }
+  #word { margin: 0; font-size: clamp(30px, 8vmin, 54px); line-height: 1; font-weight: 800; letter-spacing: .14em;
+    color: #CFFFDB; text-shadow: var(--glow), 0 0 42px rgba(43, 255, 106, .35); animation: flick 7s infinite; }
+  #word span { color: var(--g2); }
+  #sub { margin: 12px 0 24px; color: var(--dim); letter-spacing: .3em; font-size: 11px; }
+  #steps { margin: 0 0 26px; padding: 0; list-style: none; display: grid; gap: 10px; }
+  #steps li { display: grid; grid-template-columns: 2.6em 1fr; font-weight: 500; letter-spacing: .03em;
+    line-height: 1.5; text-shadow: 0 0 4px rgba(43, 255, 106, .35); }
+  #steps b { color: var(--g2); font-weight: 800; }
+  #note { margin: 14px 0 0; color: var(--dim); font-weight: 500; letter-spacing: .03em; min-height: 1.4em; }
+  @keyframes flick { 0%, 91%, 100% { opacity: 1; } 92% { opacity: .8; } 93% { opacity: 1; } 95% { opacity: .9; } }
+
+  /* ---- the strip: keys like the FM-1's, a status readout with a lamp */
+  #ui { position: fixed; left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 8px; border: 1px solid var(--faint); border-radius: 6px; background: rgba(0, 6, 2, .72);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: opacity .4s, transform .4s; }
+  body.hide #ui { opacity: 0; transform: translateY(8px); pointer-events: none; }
+  #name { padding: 0 10px 0 4px; font-weight: 800; letter-spacing: .22em; text-shadow: var(--glow); }
+  button { position: relative; font: inherit; font-weight: 700; letter-spacing: .14em; color: var(--g);
+    background: linear-gradient(#0B140D, #050905); border: 1px solid var(--faint); border-radius: 4px;
+    padding: 8px 12px; cursor: pointer; box-shadow: inset 0 1px 0 rgba(124, 255, 160, .1);
+    transition: color .15s, border-color .15s, box-shadow .15s; }
+  button:hover { border-color: var(--dim); }
+  button[aria-pressed="true"] { color: #031207; background: var(--g); border-color: var(--g);
+    box-shadow: var(--glow), inset 0 -2px 0 rgba(0, 0, 0, .25); }
+  button:focus-visible { outline: 2px solid var(--g2); outline-offset: 2px; }
+  #connect { display: block; width: 100%; padding: 14px; font-size: 14px; letter-spacing: .3em; color: #031207;
+    background: var(--g); border-color: var(--g); box-shadow: var(--glow); }
+  #status { flex: 1 1 14em; display: flex; align-items: center; gap: 9px; justify-content: flex-end;
+    color: var(--dim); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+  #lamp { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #1C3A24; }
+  body.live #lamp { background: var(--g2); box-shadow: var(--glow); animation: beat 1.2s infinite; }
+  @keyframes beat { 50% { opacity: .55; } }
+  #statustext { overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 560px) { #name { display: none; } button { padding: 8px 9px; } }
+  @media (prefers-reduced-motion: reduce) { #word, body.live #lamp { animation: none; } }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="intro"><div id="tube">
+  <h1 id="word">PHOSPHOR<span> FM</span></h1>
+  <p id="sub">VIDEO SYNTHESIZER · HD OUTPUT</p>
+  <ol id="steps">
+    <li><b>01</b>FM-1 with Phosphor FM on USB. For a monitor: a USB-C hub with HDMI.</li>
+    <li><b>02</b>iPad: this page in the MIDIWeb Browser app. Mac: Chrome or Edge.</li>
+    <li><b>03</b>CONNECT, allow MIDI with SysEx, then FULL.</li>
+  </ol>
+  <button id="connect">CONNECT</button>
+  <p id="note">Until the FM-1 streams: a demo picture.</p>
+  <div class="scan"></div>
+</div></div>
+<div id="ui">
+  <span id="name">PHOSPHOR FM</span>
+  <button id="reconnect">CONNECT</button>
+  <button id="full">FULL</button>
+  <button id="square" aria-pressed="false" title="the FM-1's square picture, or the whole screen">SQUARE</button>
+  <button id="crt" aria-pressed="true" title="scanlines as the FM-1 sets them">CRT</button>
+  <button id="lofi" aria-pressed="false" title="the FM-1's own picture: 120 pixels, hard edges">LO-FI</button>
+  <span id="status"><span id="statustext">DEMO</span><span id="lamp"></span></span>
+</div>
+<script>
+"use strict";
+/* Phosphor FM HD output. The FM-1 sends its synth state every logical frame (62.5 a second) as SysEx over USB-MIDI;
+ * this page renders the same signal path in WebGL at the screen's resolution. The maths follows phosphor-fm's
+ * app/pf_synth.c line by line (keep them in step; PF_PACK_VERSION guards the format).
+ *   hello   F0 7D 'F' 'S' 30 F7   about once a second; the FM-1 streams for 3 s after each
+ *   state   F0 7D 'F' 'S' 32 ver f_lo f_hi {v_lo v_hi} x 46 F7
+ *   name    F0 7D 'F' 'L' 01 F7 -> F0 7D 'F' 'L' 01 name 00 F7
+ * GPL-3.0-only. */
+
+// --- decoder (pure; tested by test-params.mjs) ------------------------------------------------ DECODER BEGIN
+const PACK_VERSION = 1;
+const HELLO = [0xF0, 0x7D, 0x46, 0x53, 0x30, 0xF7];
+const ASK_INFO = [0xF0, 0x7D, 0x46, 0x4C, 0x01, 0xF7];
+// pf_synth.c FIELDS, in order: [name, lo, hi] (no range: a byte)
+const FIELDS = [
+  ["shape0"], ["shape1"], ["shape2"], ["geom0"], ["geom1"], ["geom2"],
+  ["freq0", 0, 48], ["freq1", 0, 48], ["freq2", 0, 48],
+  ["angle0", 0, 1], ["angle1", 0, 1], ["angle2", 0, 1],
+  ["phase0", 0, 1], ["phase1", 0, 1], ["phase2", 0, 1],
+  ["mod0", 0, 1], ["mod1", 0, 1], ["mod2", 0, 1],
+  ["level0", 0, 1], ["level1", 0, 1], ["level2", 0, 1],
+  ["width0", 0, 1], ["width1", 0, 1], ["width2", 0, 1],
+  ["mix"], ["poster"], ["contrast", 0, 4], ["hue", 0, 1], ["spread", 0, 3], ["sat", 0, 1], ["bright", 0, 2],
+  ["fbmode"], ["fb_amt", 0, 1], ["fb_zoom", 0.9, 1.1], ["fb_rot", -0.01, 0.01],
+  ["fb_dx", -0.02, 0.02], ["fb_dy", -0.02, 0.02], ["fb_hue", -0.03, 0.03], ["fb_key", 0, 1],
+  ["sym"], ["scale", 0, 4], ["warp", 0, 1], ["warp_ph", 0, 1], ["scan", 0, 1],
+  ["invert"], ["clear"],
+];
+// one whole message -> { frame, s } (the state), { info }, { version } (a format this page does not know), or null
+function decode(m) {
+  if (m.length < 6 || m[0] !== 0xF0 || m[1] !== 0x7D || m[2] !== 0x46) return null;
+  if (m[3] === 0x4C && m[4] === 0x01) {
+    let s = "";
+    for (let i = 5; i < m.length && m[i] !== 0 && m[i] !== 0xF7; i++) s += String.fromCharCode(m[i]);
+    return { info: s.trim() };
+  }
+  if (m[3] !== 0x53 || m[4] !== 0x32) return null;
+  if (m[5] !== PACK_VERSION) return { version: m[5] };
+  if (m.length !== 9 + 2 * FIELDS.length) return null;
+  const s = {};
+  for (let i = 0, k = 8; i < FIELDS.length; i++, k += 2) {
+    const [name, lo, hi] = FIELDS[i], v = m[k] | m[k + 1] << 7;
+    s[name] = lo === undefined ? v : lo + (hi - lo) * v / 16383;
+  }
+  return { frame: m[6] | m[7] << 7, s };
+}
+// bytes as they arrive (whole messages or pieces) -> whole F0..F7 messages
+function splitter(onMessage) {
+  let buf = [], on = false;
+  return (data) => {
+    for (const b of data) {
+      if (b === 0xF0) { buf = [b]; on = true; continue; }
+      if (!on || b >= 0xF8) continue;                 // realtime bytes may sit inside SysEx
+      if (b & 0x80 && b !== 0xF7) { on = false; continue; }
+      buf.push(b);
+      if (b === 0xF7) { on = false; onMessage(Uint8Array.from(buf)); }
+    }
+  };
+}
+// logical frames between two frame numbers (14 bit, wrapping), 1..16
+function framesBetween(a, b) { const d = (b - a) & 16383; return Math.min(16, Math.max(1, d)); }
+// ------------------------------------------------------------------------------------ DECODER END
+
+// --- the synth in GLSL: pf_synth.c's pf_synth_frame, per pixel -------------------------------------------
+const VERT = `#version 300 es
+in vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }`;
+const SYNTH = `#version 300 es
+precision highp float;
+uniform sampler2D uPrev;
+uniform vec2 uRes;
+uniform int uShape[3], uGeom[3];
+uniform float uFreq[3], uPh[3], uMod[3], uLvl[3], uW[3], uK[3];
+uniform vec2 uDir[3];
+uniform int uMix, uPoster, uFbMode, uSym, uClear;
+uniform float uContrast, uHue, uSpread, uSat, uBright;
+uniform float uZoom, uDecay, uKeep, uKey, uFloor;
+uniform vec2 uRotCS, uShift, uHueCS;
+uniform float uScale, uWarp, uWarpPh;
+out vec4 o;
+const float TAU = 6.28318531;
+float cos01(float x) { return cos(TAU * x); }
+float sin01(float x) { return sin(TAU * x); }
+float atan01(vec2 p) {
+  if (abs(p.x) < 1e-12 && abs(p.y) < 1e-12) return 0.0;
+  float a = atan(p.y, p.x) / TAU;
+  return a < 0.0 ? a + 1.0 : a;
+}
+float wave(int i, float x) {
+  float w = clamp(uW[i], 0.02, 0.98), f = fract(x);
+  float g = f < w ? f * 0.5 / w : 0.5 + (f - w) * 0.5 / (1.0 - w);
+  int sh = uShape[i];
+  if (sh == 0) return 0.5 - 0.5 * cos01(g);
+  if (sh == 1) return 1.0 - abs(2.0 * g - 1.0);
+  if (sh == 2) return g;
+  return g < 0.5 ? 1.0 : 0.0;
+}
+float osc(int i, vec2 p, float r, float a, float m) {
+  float off = uPh[i] + uMod[i] * 2.0 * m;
+  vec2 d = uDir[i];
+  int ge = uGeom[i];
+  if (ge == 0) return wave(i, dot(p, d) * 0.5 * uFreq[i] + off);
+  if (ge == 1) return wave(i, r * 0.5 * uFreq[i] + off);
+  if (ge == 2) return wave(i, (a + uPh[i]) * uK[i] + uMod[i] * 2.0 * m);
+  float u1 = dot(p, d) * 0.5 * uFreq[i], u2 = (p.y * d.x - p.x * d.y) * 0.5 * uFreq[i];
+  return abs(wave(i, u1 + off) - wave(i, u2 + off));
+}
+vec3 hueTurn(vec3 c) {               // around the grey axis, as pf_synth.c's matrix
+  float hc = uHueCS.x, hs = uHueCS.y, k3 = (1.0 - hc) / 3.0, sq = 0.57735027 * hs;
+  return vec3((hc + k3) * c.r + (k3 - sq) * c.g + (k3 + sq) * c.b,
+              (k3 + sq) * c.r + (hc + k3) * c.g + (k3 - sq) * c.b,
+              (k3 - sq) * c.r + (k3 + sq) * c.g + (hc + k3) * c.b);
+}
+void main() {
+  float half_ = 0.5 * min(uRes.x, uRes.y);
+  vec2 p0 = (gl_FragCoord.xy - 0.5 * uRes) / half_, p = p0;
+  // space: symmetry, scale, warp
+  if (uSym == 1 || uSym == 2) p.x = abs(p.x);
+  if (uSym == 2) p.y = abs(p.y);
+  if (uSym == 3) {
+    float rr = length(p), aa = atan01(p) * 6.0;
+    aa = abs(fract(aa) - 0.5) * (1.0 / 6.0);
+    p = rr * vec2(cos01(aa), sin01(aa));
+  }
+  p *= uScale;
+  if (uWarp > 0.0) {
+    float wx = sin01(p.y * 0.75 + uWarpPh), wy = sin01(p.x * 0.75 + uWarpPh + 0.25);
+    p += uWarp * 0.3 * vec2(wx, wy);
+  }
+  float r = length(p), a = atan01(p);
+  // the oscillators: C hears the last picture here, B hears C, A hears B
+  vec3 prev = texture(uPrev, gl_FragCoord.xy / uRes).rgb;
+  float luma = dot(prev, vec3(0.299, 0.587, 0.114));
+  float vC = osc(2, p, r, a, luma * 2.0 - 1.0);
+  float vB = osc(1, p, r, a, vC * 2.0 - 1.0);
+  float vA = osc(0, p, r, a, vB * 2.0 - 1.0);
+  vA *= uLvl[0]; vB *= uLvl[1]; vC *= uLvl[2];
+  if (uMix == 0) luma = vA + vB + vC;
+  else if (uMix == 1) luma = (1.0 - uLvl[0] + vA) * (1.0 - uLvl[1] + vB) * (1.0 - uLvl[2] + vC);
+  else if (uMix == 2) luma = abs(abs(vA - vB) - vC);
+  else luma = max(vA, max(vB, vC));
+  luma = clamp((luma - 0.5) * uContrast + 0.5, 0.0, 1.0);
+  if (uPoster >= 2) {
+    float q = float(uPoster), l = min(floor(luma * q), q - 1.0);
+    luma = l / (q - 1.0);
+  }
+  // the colorizer
+  float t = luma * uSpread + uHue, b = uBright * luma, k = 1.0 - uSat, sat2 = 2.0 * uSat;
+  vec3 col = b * (k + sat2 * (0.5 + 0.5 * vec3(cos01(t), cos01(t + 0.33333333), cos01(t + 0.66666667))));
+  // the feedback
+  vec3 fb = vec3(0.0);
+  if (uClear == 0) {
+    vec2 d = p0 - uShift, q = vec2(d.x * uRotCS.x - d.y * uRotCS.y, d.x * uRotCS.y + d.y * uRotCS.x) / uZoom;
+    vec2 uv = q * half_ / uRes + 0.5;
+    if (uv.x >= 0.0 && uv.y >= 0.0 && uv.x <= 1.0 && uv.y <= 1.0)
+      fb = max(hueTurn(texture(uPrev, uv).rgb) * uDecay - uFloor, 0.0);
+  }
+  float alpha = uKey <= 0.001 ? 1.0 : smoothstep(uKey - 0.04, uKey + 0.04, luma);
+  vec3 v;
+  if (uFbMode == 0) v = max(col * alpha, fb);
+  else if (uFbMode == 1) v = col * alpha + fb;
+  else { float stay = 1.0 - alpha * (1.0 - uKeep); v = fb * stay + col * (1.0 - stay); }
+  o = vec4(clamp(v, 0.0, 1.0), 1.0);
+}`;
+const SHOW = `#version 300 es
+precision highp float;
+uniform sampler2D uPic;
+uniform vec4 uBox;                   // the picture's rectangle on the screen, pixels: x, y, w, h
+uniform float uScan, uLine;
+uniform int uInvert;
+out vec4 o;
+void main() {
+  vec2 uv = (gl_FragCoord.xy - uBox.xy) / uBox.zw;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) { o = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  vec3 c = texture(uPic, uv).rgb;
+  if (mod(floor((gl_FragCoord.y - uBox.y) / uLine), 2.0) == 1.0) c *= 1.0 - 0.65 * uScan;
+  if (uInvert == 1) c = 1.0 - c;
+  o = vec4(c, 1.0);
+}`;
+
+{
+  const $ = (id) => document.getElementById(id), body = document.body, cv = $("cv");
+  const gl = cv.getContext("webgl2", { antialias: false, depth: false, preserveDrawingBuffer: false, powerPreference: "high-performance" });
+  let midi = null, outs = [], firmware = "", lastNames = "", helloTimer = 0, square = false, crt = true, lofi = false;
+  let st = null, stFrame = -1, pending = 0, lastPacket = -1e9, packets = 0, pps = 0, frames = 0, fps = 0, badVersion = 0;
+  let clearNext = true;
+  try { square = localStorage.phSquare === "1"; crt = localStorage.phCrt !== "0"; lofi = localStorage.phLofi === "1" || location.hash === "#lofi"; } catch (e) {}
+
+  function status() {
+    let s;
+    if (!gl) s = "NO WEBGL2 HERE";
+    else if (badVersion) s = "FIRMWARE SENDS FORMAT " + badVersion + ", THIS PAGE KNOWS " + PACK_VERSION + ": UPDATE ONE OF THEM";
+    else if (live()) s = (firmware || "FM-1") + " · " + pps + " STATES/S · " + fps + " FPS · " + cv.width + "×" + cv.height + (lofi ? " · LO-FI" : "");
+    else if (midi) s = (outs.length ? "WAITING FOR PHOSPHOR FM" : "NO FM-1 FOUND") + " · DEMO";
+    else s = "DEMO";
+    $("statustext").textContent = s;
+    body.classList.toggle("live", live());
+    $("square").setAttribute("aria-pressed", String(square));
+    $("crt").setAttribute("aria-pressed", String(crt));
+    $("lofi").setAttribute("aria-pressed", String(lofi));
+  }
+  const live = () => performance.now() - lastPacket < 1500;
+
+  // ---- GL: two pictures (the last one feeds the next), the synth pass, the show pass
+  if (!gl) { status(); $("note").textContent = "This browser has no WebGL2."; }
+  const half = gl && gl.getExtension("EXT_color_buffer_float");
+  function prog(fs) {
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, fs]]) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src); gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+      gl.attachShader(p, sh);
+    }
+    gl.bindAttribLocation(p, 0, "a");
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) {
+      const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, "");
+      u[name] = gl.getUniformLocation(p, name);
+    }
+    return { p, u };
+  }
+  let synth, show, pics = [], fbos = [], cur = 0, picW = 0, picH = 0, picLofi = false, boxW = 0, boxH = 0;
+  if (gl) {
+    synth = prog(SYNTH); show = prog(SHOW);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  }
+  function makePics(w, h) {
+    for (const t of pics) gl.deleteTexture(t);
+    for (const f of fbos) gl.deleteFramebuffer(f);
+    pics = []; fbos = [];
+    for (let i = 0; i < 2; i++) {
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      if (half) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      const filt = lofi ? gl.NEAREST : gl.LINEAR;   // LO-FI: hard pixels, as the FM-1 samples its feedback
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filt);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filt);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const f = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+      pics.push(t); fbos.push(f);
+    }
+    picW = w; picH = h; picLofi = lofi;
+  }
+  // the canvas at the screen's pixels, at most about 1080p of work; the picture square or the whole canvas
+  function fit() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    let w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
+    const k = Math.min(1, Math.sqrt(1920 * 1080 / (w * h)));
+    w = Math.max(16, Math.round(w * k)); h = Math.max(16, Math.round(h * k));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    boxW = square ? Math.min(w, h) : w; boxH = square ? Math.min(w, h) : h;
+    // LO-FI: the FM-1's resolution, 120 pixels on the shorter side (PF_RES), shown with hard edges
+    const k2 = lofi ? 120 / Math.min(boxW, boxH) : 1;
+    const pw = Math.max(1, Math.round(boxW * k2)), ph = Math.max(1, Math.round(boxH * k2));
+    if (pw !== picW || ph !== picH || lofi !== picLofi) makePics(pw, ph);
+  }
+
+  function step(s, n) {                // one synth pass covering n logical frames (pf_synth_frame)
+    const u = synth.u, f = Math.min(16, Math.max(1, n)), TAU = 2 * Math.PI;
+    gl.useProgram(synth.p);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos[cur ^ 1]);
+    gl.viewport(0, 0, picW, picH);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pics[cur]);
+    gl.uniform1i(u.uPrev, 0);
+    gl.uniform2f(u.uRes, picW, picH);
+    const sh = [], ge = [], fr = [], ph = [], md = [], lv = [], wd = [], kk = [], dir = [];
+    for (let i = 0; i < 3; i++) {
+      sh.push(s["shape" + i]); ge.push(s["geom" + i]); fr.push(s["freq" + i]); ph.push(s["phase" + i]);
+      md.push(s["mod" + i]); lv.push(s["level" + i]); wd.push(s["width" + i]);
+      kk.push(Math.max(1, Math.floor(s["freq" + i] + 0.5)));
+      dir.push(Math.cos(TAU * s["angle" + i]), Math.sin(TAU * s["angle" + i]));
+    }
+    gl.uniform1iv(u.uShape, sh); gl.uniform1iv(u.uGeom, ge);
+    gl.uniform1fv(u.uFreq, fr); gl.uniform1fv(u.uPh, ph); gl.uniform1fv(u.uMod, md);
+    gl.uniform1fv(u.uLvl, lv); gl.uniform1fv(u.uW, wd); gl.uniform1fv(u.uK, kk); gl.uniform2fv(u.uDir, dir);
+    gl.uniform1i(u.uMix, s.mix); gl.uniform1i(u.uPoster, s.poster >= 2 ? s.poster : 0);
+    gl.uniform1i(u.uFbMode, s.fbmode); gl.uniform1i(u.uSym, s.sym); gl.uniform1i(u.uClear, s.clear || clearNext ? 1 : 0);
+    gl.uniform1f(u.uContrast, s.contrast); gl.uniform1f(u.uHue, s.hue); gl.uniform1f(u.uSpread, s.spread);
+    gl.uniform1f(u.uSat, s.sat); gl.uniform1f(u.uBright, s.bright);
+    const amt = Math.min(1, Math.max(0, s.fb_amt));
+    gl.uniform1f(u.uZoom, Math.pow(Math.min(2, Math.max(0.5, s.fb_zoom)), f));
+    gl.uniform2f(u.uRotCS, Math.cos(-TAU * s.fb_rot * f), Math.sin(-TAU * s.fb_rot * f));
+    gl.uniform2f(u.uShift, s.fb_dx * f, s.fb_dy * f);
+    gl.uniform2f(u.uHueCS, Math.cos(TAU * s.fb_hue * f), Math.sin(TAU * s.fb_hue * f));
+    gl.uniform1f(u.uDecay, s.fbmode === 2 ? 1 : Math.pow(amt, f));
+    gl.uniform1f(u.uKeep, Math.pow(amt, f));
+    gl.uniform1f(u.uKey, s.fb_key);
+    gl.uniform1f(u.uFloor, f * 0.5 / 255);          // the FM-1 truncates to 8 bits: the trails always end
+    gl.uniform1f(u.uScale, s.scale); gl.uniform1f(u.uWarp, s.warp); gl.uniform1f(u.uWarpPh, s.warp_ph);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    cur ^= 1;
+    clearNext = false;
+  }
+  function present(s) {
+    const u = show.u;
+    gl.useProgram(show.p);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, cv.width, cv.height);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pics[cur]);
+    gl.uniform1i(u.uPic, 0);
+    gl.uniform4f(u.uBox, (cv.width - boxW) / 2, (cv.height - boxH) / 2, boxW, boxH);
+    gl.uniform1f(u.uScan, crt ? s.scan : 0);
+    gl.uniform1f(u.uLine, lofi ? boxH / picH / 2 : Math.max(2, Math.round(boxH / 360)));
+    gl.uniform1i(u.uInvert, s.invert ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // ---- the demo: until an FM-1 streams, a slow scene of its own (BARS, drifting)
+  const demo = { shape0: 0, shape1: 0, shape2: 0, geom0: 0, geom1: 1, geom2: 0, freq0: 4.1, freq1: 2.0, freq2: 2.0,
+    angle0: 0, angle1: 0, angle2: 0, phase0: 0, phase1: 0, phase2: 0, mod0: 0.25, mod1: 0, mod2: 0,
+    level0: 1, level1: 0.5, level2: 0, width0: 0.5, width1: 0.5, width2: 0.5, mix: 0, poster: 0, contrast: 1.2,
+    hue: 0.55, spread: 0.8, sat: 0.8, bright: 1, fbmode: 0, fb_amt: 0.87, fb_zoom: 1.0018, fb_rot: 0.0004,
+    fb_dx: 0, fb_dy: 0, fb_hue: 0.002, fb_key: 0, sym: 0, scale: 1, warp: 0.15, warp_ph: 0, scan: 0.3, invert: 0, clear: 0 };
+  let demoT = performance.now();
+  function demoTick(now) {
+    const dt = Math.min(0.1, (now - demoT) / 1000), fr = (x) => x - Math.floor(x);
+    demoT = now;
+    demo.phase0 = fr(demo.phase0 + 0.3 * dt); demo.phase1 = fr(demo.phase1 - 0.2 * dt);
+    demo.angle0 = fr(demo.angle0 + 0.01 * dt); demo.angle1 = fr(demo.angle1 - 0.013 * dt);
+    demo.hue = fr(demo.hue + 0.01 * dt); demo.warp_ph = fr(demo.warp_ph + 0.05 * dt);
+    return Math.max(1, Math.round(dt * 62.5));
+  }
+
+  // ---- the loop: a new state (or the demo) -> one synth pass for all its frames, then the screen
+  function draw(now) {
+    if (gl) {
+      fit();
+      if (live() && st) {
+        if (pending) { step(st, pending); pending = 0; frames++; }
+        present(st);
+      } else if (!live()) {
+        step(demo, demoTick(now)); frames++;
+        present(demo);
+      }
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+  setInterval(() => { fps = frames; frames = 0; pps = packets; packets = 0; status(); }, 1000);
+
+  const feed = splitter((m) => {
+    const r = decode(m);
+    if (!r) return;
+    if (r.info !== undefined) { firmware = r.info; status(); return; }
+    if (r.version !== undefined) { badVersion = r.version; status(); return; }
+    badVersion = 0;
+    if (!live()) clearNext = true;                  // a fresh start: no stale demo trails
+    pending += stFrame < 0 || !live() ? 1 : framesBetween(stFrame, r.frame);
+    if (pending > 16) pending = 16;
+    st = r.s; stFrame = r.frame; lastPacket = performance.now(); packets++;
+  });
+
+  // ---- MIDI
+  const FM1 = /phosphor|fm-?1|felucca|m-?vave/i;
+  function send(msg) { for (const o of outs) try { o.send(msg); } catch (e) {} }
+  function pickPorts() {
+    const allOut = [...midi.outputs.values()], allIn = [...midi.inputs.values()];
+    outs = allOut.filter((p) => FM1.test(p.name));
+    let ins = allIn.filter((p) => FM1.test(p.name));
+    if (!outs.length && allOut.length === 1) outs = allOut;
+    if (!ins.length && allIn.length === 1) ins = allIn;
+    for (const p of allIn) p.onmidimessage = ins.includes(p) ? (e) => feed(e.data) : null;
+    const names = outs.map((p) => p.id).join("|");
+    if (names !== lastNames) { lastNames = names; firmware = ""; send(ASK_INFO); }
+    send(HELLO);
+    status();
+  }
+  async function connect() {
+    if (!navigator.requestMIDIAccess) {
+      $("note").textContent = "This browser has no Web MIDI. iPad: open this page in the MIDIWeb Browser app. Mac: Chrome or Edge.";
+      return;
+    }
+    try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
+    catch (e) { $("note").textContent = "MIDI access denied. Please allow it, with SysEx, and reload."; return; }
+    $("reconnect").textContent = "RECONNECT"; $("connect").textContent = "WAITING FOR THE FM-1";
+    midi.onstatechange = () => setTimeout(pickPorts, 300);
+    pickPorts();
+    clearInterval(helloTimer);
+    helloTimer = setInterval(() => send(HELLO), 1000);
+    try { await navigator.wakeLock?.request("screen"); } catch (e) {}
+  }
+
+  // ---- the controls: a tap (or a still mouse) hides them, a tap brings them back; keys F, S, C, L, H on a Mac
+  let idle = 0;
+  const poke = () => { body.classList.remove("hide"); clearTimeout(idle); idle = setTimeout(() => { if (live()) body.classList.add("hide"); }, 4000); };
+  const full = () => {
+    const d = document, el = d.documentElement;
+    if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+    else if (el.requestFullscreen || el.webkitRequestFullscreen) (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+  };
+  const setSquare = (v) => { square = v; clearNext = true; try { localStorage.phSquare = v ? "1" : "0"; } catch (e) {} status(); };
+  const setLofi = (v) => { lofi = v; clearNext = true; try { localStorage.phLofi = v ? "1" : "0"; } catch (e) {} status(); };
+  const setCrt = (v) => { crt = v; try { localStorage.phCrt = v ? "1" : "0"; } catch (e) {} status(); };
+  $("connect").onclick = $("reconnect").onclick = (e) => { e.stopPropagation(); connect(); };
+  $("full").onclick = (e) => { e.stopPropagation(); full(); body.classList.add("hide"); };
+  $("square").onclick = (e) => { e.stopPropagation(); setSquare(!square); };
+  $("crt").onclick = (e) => { e.stopPropagation(); setCrt(!crt); };
+  $("lofi").onclick = (e) => { e.stopPropagation(); setLofi(!lofi); };
+  $("intro").addEventListener("click", (e) => { if (e.target.id === "intro") body.classList.add("hide"); });
+  cv.addEventListener("click", () => { if (body.classList.contains("hide")) poke(); else body.classList.add("hide"); });
+  addEventListener("mousemove", poke);
+  addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    if (k === "f") full(); else if (k === "s") setSquare(!square); else if (k === "c") setCrt(!crt); else if (k === "l") setLofi(!lofi);
+    else if (k === "h") body.classList.toggle("hide");
+  });
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState === "visible" && midi) { send(HELLO); try { await navigator.wakeLock?.request("screen"); } catch (e) {} }
+  });
+  if (navigator.permissions?.query) navigator.permissions.query({ name: "midi", sysex: true })
+    .then((p) => { if (p.state === "granted") connect(); }).catch(() => {});
+  // (testing: #pkt=<hex of one state message> plays that state as if an FM-1 sent it, frame after frame)
+  if (location.hash.startsWith("#pkt=")) {
+    const hx = location.hash.slice(5), m = new Uint8Array(hx.length / 2);
+    for (let i = 0; i < m.length; i++) m[i] = parseInt(hx.substr(2 * i, 2), 16);
+    let f = 0;
+    setInterval(() => { m[6] = f & 127; m[7] = (f >> 7) & 127; f++; feed(m); }, 16);
+  }
+  status();
+}
+</script>
+</body>
+</html>

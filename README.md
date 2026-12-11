@@ -70,8 +70,12 @@ punches the feedback zoom and the brightness.
 
 ## HD output
 
-Open [fm1-mirror's `phosphor.html`](https://github.com/PerplexOn/fm1-mirror) (or its `index.html`, which switches
-there) in Chrome/Edge or, on iPad, in the MIDIWeb Browser app. The page says hello once a second; the FM-1 then
+The output page is `viewer/index.html` in this repository (the same page is
+[fm1-mirror's `phosphor.html`](https://github.com/PerplexOn/fm1-mirror); its `index.html` switches there). Open it
+in Chrome/Edge or, on iPad, in the MIDIWeb Browser app. Buttons: FULL, SQUARE (the FM-1's square picture or the
+whole screen), CRT (scanlines), LO-FI (the FM-1's own 120-pixel picture, hard edges); on a Mac the keys F, S, C,
+L, H. Without an FM-1 it plays a demo. The build checks its decoder against the firmware's encoder
+(`node viewer/test-params.mjs host/viewer-data`). The page says hello once a second; the FM-1 then
 sends its state every logical frame (62.5 a second, ~100 bytes: `F0 7D 'F' 'S' 32 …`, see `app/pf_synth.h`).
 The page's GLSL follows `app/pf_synth.c` line by line; change both together and raise `PF_PACK_VERSION`.
 Old pixel viewers still get the screen in pfkellogg's row format (slowly).
