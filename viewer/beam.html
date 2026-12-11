@@ -4,49 +4,56 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PHOSPHOR FM – Beam</title>
-<meta name="claude:search" content="A prototype of a vector video synthesizer that draws with a simulated electron beam on a glowing phosphor tube. Six scenes (vector knot, Rutt-Etra scanlines, attractor afterglow, degauss rings, burning-in test card, audio oscilloscope) react to a beat, a music file or the microphone. Green and yellow-green phosphor glow on black, with tube controls for persistence, focus, ringing, sag and burn-in.">
+<meta name="claude:search" content="A patchable vector video synthesizer that draws with a simulated electron beam on a glowing phosphor tube. Oscillators steer the beam, scan modes (vector, raster, polar, grid), a field that bends the lines, symmetry, echoes, phosphor feedback and four tube types; eight scenes and a dice for random patches. Reacts to a beat or a music file. Green and yellow-green glow on black, like an oscilloscope or a Rutt-Etra scan processor.">
 <!-- SPDX-License-Identifier: GPL-3.0-only
-     Phosphor FM: the beam engine, a prototype. The picture is drawn by a simulated electron beam, not by pixels:
-     the beam's path comes from the scene, a deflection yoke with inertia makes it overshoot and ring on sharp
-     turns, its brightness is the time it dwells (slow is bright, fast is a thread), and the phosphor it hits
-     flashes and then glows on (P7: a blue-white flash, a yellow-green afterglow), burns in where it stays, and the
-     tube itself sags, misconverges, curves and degausses. -->
+     Phosphor FM: the beam engine, prototype 2, patchable. The picture is drawn by a simulated electron beam: four
+     oscillators (X, Y, Z = brightness, MOD) steer it; the scan (VECTOR, RASTER, POLAR, GRID) decides how it sweeps;
+     a field bends the lines and lights them (the pixel engine's job before); copies (symmetry, mirror, echoes, 3D)
+     multiply the path; the phosphor is fed back on itself (zoom, turn, shift) into tunnels and vortices; the tube
+     (P31, P7, P4, P22) gives the light its colour, its afterglow, its sag and its burn. -->
 <style>
-  :root { --g: #39ff7a; --d: #0b1a10; --t: #8fd9a6; }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; background: #000; color: var(--t); font: 12px/1.3 ui-monospace, Menlo, monospace; }
+  :root { --g: #39ff7a; --d: #0b1a10; --t: #8fd9a6; --m: #4e8a62; }
+  * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--t); font: 13px/1.3 ui-monospace, Menlo, monospace; }
   body { display: flex; flex-direction: column; }
-  #stage { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; position: relative; }
+  #stage { flex: 1 1 auto; min-height: 0; position: relative; }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-  #ui { flex: 0 0 auto; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: #030604;
-        border-top: 1px solid #0f2a18; display: grid; gap: 6px; }
+  #ui { flex: 0 0 auto; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: #030604; border-top: 1px solid #0f2a18;
+        display: grid; gap: 6px; max-height: 46vh; overflow-y: auto; }
   body.full #ui { display: none; }
-  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  .lab { color: #4e8a62; width: 44px; flex: 0 0 auto; letter-spacing: .08em; }
-  button { font: inherit; letter-spacing: .08em; color: var(--t); background: var(--d); border: 1px solid #16402a;
-           border-radius: 3px; padding: 6px 8px; cursor: pointer; }
+  .row { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+  button { font: inherit; letter-spacing: .05em; color: var(--t); background: var(--d); border: 1px solid #16402a; border-radius: 3px;
+           padding: 7px 8px; min-height: 34px; cursor: pointer; }
   button.on { color: #000; background: var(--g); border-color: var(--g); }
-  .sl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 12px; }
-  .sl label { display: flex; align-items: center; gap: 6px; }
-  .sl span { width: 64px; color: #4e8a62; letter-spacing: .06em; }
-  input[type=range] { flex: 1; accent-color: var(--g); }
-  #note { position: absolute; left: 10px; top: 8px; color: #2f6a45; pointer-events: none; letter-spacing: .08em; }
+  button.tab { background: none; border-color: transparent; color: var(--m); }
+  button.tab.on { color: var(--g); background: none; border-color: transparent; border-bottom: 2px solid var(--g); border-radius: 0; }
+  #panel { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px 14px; }
+  .p { display: flex; align-items: center; gap: 6px; }
+  .p > span { width: 62px; flex: none; color: var(--m); font-size: 12px; }
+  .p input { flex: 1; accent-color: var(--g); }
+  .p .opts { display: flex; gap: 3px; flex-wrap: wrap; }
+  .p .opts button { padding: 5px 6px; min-height: 28px; font-size: 11px; }
+  .grp { grid-column: 1 / -1; color: #2f6a45; font-size: 11px; letter-spacing: .1em; margin-top: 4px; }
+  #note { position: absolute; left: 10px; top: 8px; color: #2f6a45; pointer-events: none; }
   #err { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 20px; text-align: center; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
 <div id="stage"><canvas id="c"></canvas><div id="note"></div><div id="err"></div></div>
 <div id="ui">
-  <div class="row"><span class="lab">SCENE</span><span id="scenes" class="row"></span></div>
-  <div class="row"><span class="lab">TUBE</span><span id="tubes" class="row"></span></div>
-  <div class="row"><span class="lab">PLAY</span>
-    <button id="degauss">DEGAUSS</button><button id="kick">KICK</button><button id="beat" class="on">BEAT</button>
-    <button id="mic">MIC</button><button id="file">MUSIC FILE</button><input id="fin" type="file" accept="audio/*" hidden><button id="clear">CLEAR BURN</button><button id="full">FULL</button>
+  <div class="row" id="scenes"></div>
+  <div class="row">
+    <button id="dice">DICE</button><button id="degauss">DEGAUSS</button><button id="kick">KICK</button><button id="beat" class="on">BEAT</button>
+    <button id="file">MUSIC FILE</button><input id="fin" type="file" accept="audio/*" hidden><button id="mic">MIC</button>
+    <button id="clear">CLEAR BURN</button><button id="full">FULL</button>
   </div>
-  <div class="sl" id="sliders"></div>
+  <div class="row" id="tabs"></div>
+  <div id="panel"></div>
 </div>
 <script>
 "use strict";
+{
 const TAU = Math.PI * 2;
 const cv = document.getElementById('c'), note = document.getElementById('note');
 const gl = cv.getContext('webgl2', { antialias: false, premultipliedAlpha: false, alpha: false, preserveDrawingBuffer: true });
@@ -54,28 +61,40 @@ function fail(m) { const e = document.getElementById('err'); e.style.display = '
 if (!gl) fail('This page needs WebGL 2.');
 const FLOAT = !!gl.getExtension('EXT_color_buffer_float');
 
-/* ------------------------------------------------------------------ parameters */
-const P = {
-  persist: 0.55,   // the afterglow's length
-  focus: 0.35,     // the spot's size
-  yoke: 0.45,      // the deflection's ringing
-  sag: 0.4,        // the high voltage sagging with brightness
-  burn: 0.35,      // burn-in
-  speed: 0.5,      // the scene's motion
-  gain: 0.55,      // the beam current
-  curve: 0.5,      // the glass
-};
-const SLIDERS = [['persist', 'PERSIST'], ['focus', 'FOCUS'], ['yoke', 'YOKE'], ['sag', 'SAG'], ['burn', 'BURN'],
-                 ['speed', 'SPEED'], ['gain', 'GAIN'], ['curve', 'GLASS']];
-const TUBES = ['P31', 'P7', 'P4', 'P22'];        // green; blue flash, yellow-green afterglow; white; colour (misconverged)
-const SCENES = ['VECTOR', 'RUTT-ETRA', 'AFTERGLOW', 'DEGAUSS', 'BURN-IN', 'SCOPE'];
-let tube = 1, scene = 0;
-const SCENE_TUBE = [1, 0, 1, 3, 0, 0];
-const SCENE_SET = [   // per scene: persist, focus, yoke, sag, burn, speed, gain
-  [0.55, 0.30, 0.45, 0.40, 0.25, 0.50, 0.55], [0.35, 0.25, 0.30, 0.45, 0.15, 0.45, 0.60],
-  [0.85, 0.35, 0.20, 0.30, 0.30, 0.45, 0.50], [0.45, 0.40, 0.70, 0.50, 0.20, 0.50, 0.60],
-  [0.50, 0.30, 0.40, 0.35, 0.85, 0.35, 0.60], [0.50, 0.25, 0.35, 0.35, 0.20, 0.50, 0.55]];
-
+/* ------------------------------------------------------------------ the patch */
+const SH = ['SIN', 'TRI', 'SAW', 'SQR', 'AUDIO'];
+/* [id, page, group, label, min, max, default, options | step] */
+const DEF = [
+  ['xs', 'OSC', 'X', 'SHAPE', 0, 4, 0, SH], ['xr', 'OSC', 'X', 'RATIO', 1, 9, 3, 1], ['xd', 'OSC', 'X', 'DRIFT', -1, 1, 0.1], ['xf', 'OSC', 'X', 'FM', 0, 1, 0], ['xa', 'OSC', 'X', 'LEVEL', 0, 1, 0.8],
+  ['ys', 'OSC', 'Y', 'SHAPE', 0, 4, 0, SH], ['yr', 'OSC', 'Y', 'RATIO', 1, 9, 2, 1], ['yd', 'OSC', 'Y', 'DRIFT', -1, 1, 0], ['yf', 'OSC', 'Y', 'FM', 0, 1, 0], ['ya', 'OSC', 'Y', 'LEVEL', 0, 1, 0.7],
+  ['zs', 'OSC', 'Z (BRIGHTNESS)', 'SHAPE', 0, 4, 3, SH], ['zr', 'OSC', 'Z (BRIGHTNESS)', 'RATIO', 1, 96, 24, 1], ['zd', 'OSC', 'Z (BRIGHTNESS)', 'DRIFT', -1, 1, 0.2], ['zw', 'OSC', 'Z (BRIGHTNESS)', 'DUTY', 0, 1, 0.5], ['zg', 'OSC', 'Z (BRIGHTNESS)', 'GATE', 0, 1, 0],
+  ['ms', 'OSC', 'MOD', 'SHAPE', 0, 4, 0, SH], ['mr', 'OSC', 'MOD', 'RATIO', 1, 9, 1, 1], ['md', 'OSC', 'MOD', 'DRIFT', -1, 1, 0.15], ['ma', 'OSC', 'MOD', 'DEPTH', 0, 1, 0.4],
+  ['scan', 'SCAN', 'SCAN', 'MODE', 0, 3, 0, ['VECTOR', 'RASTER', 'POLAR', 'GRID']], ['lines', 'SCAN', 'SCAN', 'LINES', 4, 72, 30, 1],
+  ['disp', 'SCAN', 'FIELD', 'BEND', 0, 1, 0], ['zmod', 'SCAN', 'FIELD', 'LIGHT', 0, 1, 0], ['fg', 'SCAN', 'FIELD', 'GEOMETRY', 0, 3, 1, ['LINES', 'RINGS', 'SPOKES', 'CHECKER']],
+  ['ff', 'SCAN', 'FIELD', 'FREQ', 0, 1, 0.4], ['fs', 'SCAN', 'FIELD', 'SPEED', -1, 1, 0.3], ['fw', 'SCAN', 'FIELD', 'WARP', 0, 1, 0.2],
+  ['sym', 'SHAPE', 'COPIES', 'SYMMETRY', 1, 8, 1, 1], ['mir', 'SHAPE', 'COPIES', 'MIRROR', 0, 1, 0, ['OFF', 'ON']], ['echo', 'SHAPE', 'COPIES', 'ECHOES', 0, 4, 0, 1], ['edel', 'SHAPE', 'COPIES', 'ECHO TIME', 0, 1, 0.3],
+  ['tilt', 'SHAPE', 'SPACE', 'TILT', -1, 1, 0], ['rx', 'SHAPE', 'SPACE', 'TURN X', -1, 1, 0.15], ['ry', 'SHAPE', 'SPACE', 'TURN Y', -1, 1, 0.2], ['persp', 'SHAPE', 'SPACE', 'DEPTH', 0, 1, 0.5], ['size', 'SHAPE', 'SPACE', 'SIZE', 0.2, 1.3, 0.85],
+  ['fbm', 'FEEDBACK', 'FEEDBACK', 'AMOUNT', 0, 1, 0], ['fbz', 'FEEDBACK', 'FEEDBACK', 'ZOOM', -1, 1, 0.3], ['fbr', 'FEEDBACK', 'FEEDBACK', 'TURN', -1, 1, 0.1],
+  ['fbx', 'FEEDBACK', 'FEEDBACK', 'SHIFT X', -1, 1, 0], ['fby', 'FEEDBACK', 'FEEDBACK', 'SHIFT Y', -1, 1, 0],
+  ['tube', 'TUBE', 'TUBE', 'PHOSPHOR', 0, 3, 1, ['P31', 'P7', 'P4', 'P22']], ['persist', 'TUBE', 'TUBE', 'PERSIST', 0, 1, 0.5], ['focus', 'TUBE', 'TUBE', 'FOCUS', 0, 1, 0.3],
+  ['gain', 'TUBE', 'TUBE', 'GAIN', 0, 1, 0.55], ['yoke', 'TUBE', 'TUBE', 'YOKE', 0, 1, 0.4], ['sag', 'TUBE', 'TUBE', 'SAG', 0, 1, 0.4], ['burn', 'TUBE', 'TUBE', 'BURN', 0, 1, 0.2],
+  ['glass', 'TUBE', 'TUBE', 'GLASS', 0, 1, 0.5], ['speed', 'TUBE', 'PLAY', 'SPEED', 0, 1, 0.5], ['react', 'TUBE', 'PLAY', 'REACT', 0, 1, 0.5],
+];
+const PAGES = ['OSC', 'SCAN', 'SHAPE', 'FEEDBACK', 'TUBE'];
+const D = {}; DEF.forEach(d => { D[d[0]] = d; });
+const base = () => { const p = {}; DEF.forEach(d => { p[d[0]] = d[6]; }); return p; };
+let P = base();
+const SCENES = [
+  ['LISSAJOUS', { xr: 3, yr: 2, xd: 0.08, ma: 0.5, rx: 0.2, ry: 0.15, tube: 1, persist: 0.55 }],
+  ['RUTT-ETRA', { scan: 1, lines: 34, disp: 0.6, zmod: 0.75, fg: 1, ff: 0.35, fs: 0.35, tilt: 0.55, rx: 0, ry: 0.06, persp: 0.7, size: 1.05, tube: 0, persist: 0.3, xa: 0.1, ya: 0.15, yr: 3, ma: 0 }],
+  ['MANDALA', { xr: 5, yr: 2, xd: 0.04, yd: -0.03, sym: 6, mir: 1, ma: 0.15, rx: 0, ry: 0, xa: 0.75, ya: 0.25, size: 1.0, tube: 3, persist: 0.35, xf: 0.2, gain: 0.3, focus: 0.2 }],
+  ['TUNNEL', { scan: 2, lines: 10, disp: 0.35, fg: 2, ff: 0.5, fs: 0.5, fbm: 0.9, fbz: 0.6, fbr: 0.25, rx: 0, ry: 0, ma: 0, xa: 0.4, xr: 5, tube: 0, persist: 0.6, size: 0.4, gain: 0.25 }],
+  ['HALFTONE', { scan: 1, lines: 46, disp: 0.3, zmod: 0.9, fg: 3, ff: 0.55, fs: 0.25, zs: 3, zr: 60, zg: 0.85, zw: 0.45, tilt: 0.2, rx: 0, ry: 0, ma: 0, xa: 0, ya: 0, tube: 2, persist: 0.35, size: 1.1 }],
+  ['DEGAUSS', { scan: 2, lines: 12, disp: 0.5, fg: 1, ff: 0.7, fs: -0.4, xa: 0.5, xr: 6, ya: 0.2, yr: 2, rx: 0, ry: 0, ma: 0, tube: 3, yoke: 0.7, persist: 0.45 }],
+  ['VORTEX', { xs: 1, xr: 2, ys: 0, yr: 3, xd: 0.2, ma: 0.3, sym: 3, fbm: 0.85, fbz: -0.25, fbr: 0.6, rx: 0.1, ry: 0.1, size: 0.55, tube: 1, persist: 0.7, xa: 0.7, ya: 0.7 }],
+  ['SCOPE', { xs: 4, ys: 4, xr: 1, yr: 1, xa: 0.9, ya: 0.9, ma: 0, rx: 0, ry: 0, tube: 0, persist: 0.5, focus: 0.25 }],
+];
+let sceneIdx = 0;
 /* ------------------------------------------------------------------ audio: the mic, or the inner beat */
 let actx = null, an = null, tdata = null, fdata = null, micOn = false, beatOn = true;
 const A = { level: 0, hi: 0, kick: 0, kickCount: 0, lowSlow: 0, armed: true, lastKick: 0 };
@@ -130,100 +149,140 @@ function scopeSample(i, n, t) {
           0.55 * Math.sin(TAU * f * 2.001 * u + 1.1) + 0.25 * Math.sin(TAU * f * 5.002 * u)];
 }
 
-/* ------------------------------------------------------------------ the beam's path, one frame */
-const MAXPTS = 24000;
-const tgt = new Float32Array(MAXPTS * 3);       // the path the scene asks for: x, y, z (brightness, 0 = blanked)
-const pts = new Float32Array(MAXPTS * 4);       // where the beam actually goes: x, y, energy, (pad)
-const beam = { x: 0, y: 0, vx: 0, vy: 0, load: 0 };
-let degauss = 9, sceneT = 0, knot = 0, lastNow = 0, wobble = 0;
-const events = {
-  kick(now) {
-    if (scene === 0 && A.kickCount % 8 === 0) knot = (knot + 1) % 4;
-    if (scene === 3 && A.kickCount % 16 === 0) degauss = 0;
-  }
-};
-function rot3(p, a, b) {                          // about y, then x
-  let [x, y, z] = p; const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
-  let x1 = ca * x + sa * z, z1 = -sa * x + ca * z;
-  return [x1, cb * y - sb * z1, sb * y + cb * z1];
-}
-function proj(p) { const k = 2.4 / (2.4 + p[2]); return [p[0] * k, p[1] * k, k]; }
 
-let az = [0.1, 0.0, 0.0];                         // the Aizawa attractor's state (AFTERGLOW)
-function path(t, dt) {
-  // returns the number of points written into tgt
-  const sp = 0.25 + P.speed * 1.5, T = sceneT;
-  let n = 0;
-  const put = (x, y, z) => { if (n < MAXPTS) { tgt[n * 3] = x; tgt[n * 3 + 1] = y; tgt[n * 3 + 2] = z; n++; } };
-  if (scene === 0) {                              // VECTOR: a torus knot in 3D, turning; depth is brightness
-    const PQ = [[2, 3], [3, 5], [2, 5], [3, 7]][knot], N = 9000;
-    const a = T * 0.35 * sp, b = 0.5 + 0.3 * Math.sin(T * 0.21 * sp);
-    for (let i = 0; i <= N; i++) {
-      const th = i / N * TAU, R = 0.55, r = 0.24 * (1 + 0.25 * A.kick);
-      const q = PQ[1] * th, p = PQ[0] * th;
-      const c = [(R + r * Math.cos(q)) * Math.cos(p), (R + r * Math.cos(q)) * Math.sin(p), r * Math.sin(q)];
-      const v = proj(rot3(c, a, b));
-      put(v[0] * 1.05, v[1] * 1.05, Math.pow(v[2] - 0.55, 1.6) * 1.4);
-    }
-  } else if (scene === 1) {                       // RUTT-ETRA: scanlines bent up by a field, in perspective
-    const L = 34, M = 210;
-    for (let j = 0; j < L; j++) {
-      const d = j / (L - 1);                      // 0 far (top) .. 1 near (bottom)
-      const yb = 0.62 - d * 1.35, wsc = 0.5 + d * 0.48;
-      for (let i = 0; i < M; i++) {
-        const u = i / (M - 1) * 2 - 1, x = u * wsc;
-        const fx = u * 2.4, fy = (1 - d) * 3.2 + T * 0.55 * sp;
-        let f = 0.55 * Math.sin(fx * 1.6 + T * 0.6 * sp) * Math.cos(fy * 1.2) + 0.35 * Math.sin((fx - fy) * 2.1 + T * 0.9 * sp)
-              + 0.3 * Math.cos(Math.hypot(fx * 0.8, fy - 3.5) * 3.2 - T * 2.2 * sp);
-        f = Math.max(0, f * 0.55 + 0.45);
-        const h = (0.06 + 0.26 * d) * (0.7 + 0.6 * A.level + 1.1 * A.kick);
-        put(x, yb + f * f * h, (0.18 + 0.82 * f * f) * (0.45 + 0.55 * d));
-      }
-      put(wsc, yb, 0); put(-0.5 - 0.48 * (j + 1) / (L - 1), 0.62 - (j + 1) / (L - 1) * 1.35, 0);   // the retrace, blanked
-    }
-  } else if (scene === 2) {                       // AFTERGLOW: the Aizawa attractor, flown through slowly
-    const N = 5000, h = 0.0045 * sp * (1 + 0.6 * A.level);
-    const a1 = 0.95, b1 = 0.7, c1 = 0.6, d1 = 3.5, e1 = 0.25, f1 = 0.1;
-    let [x, y, z] = az;
-    const ra = T * 0.17, rb = 0.9 + 0.2 * Math.sin(T * 0.11);
-    for (let i = 0; i < N; i++) {
-      const dx = (z - b1) * x - d1 * y, dy = d1 * x + (z - b1) * y,
-            dz = c1 + a1 * z - z * z * z / 3 - (x * x + y * y) * (1 + e1 * z) + f1 * z * x * x * x;
-      x += dx * h; y += dy * h; z += dz * h;
-      const v = proj(rot3([x * 0.62, (z - 0.55) * 0.75, y * 0.62], ra, rb));
-      put(v[0], v[1], 0.35 + 0.5 * (v[2] - 0.6) + 0.6 * A.hi);
-    }
-    az = [x, y, z];
-  } else if (scene === 3) {                       // DEGAUSS: rings, a rose running through them, never quite settled
-    const k = [3, 5, 7][Math.floor(A.kickCount / 4) % 3], R = 9, M = 700;
-    for (let j = 0; j < R; j++) {
-      const r0 = 0.1 + j * 0.085;
-      for (let i = 0; i <= M; i++) {
-        const th = i / M * TAU;
-        const r = r0 * (1 + (0.08 + 0.1 * A.kick) * Math.cos(k * th + T * 0.8 * sp * (j % 2 ? 1 : -1) + j * 0.5));
-        put(r * Math.cos(th), r * Math.sin(th), 0.35 + 0.35 * (0.5 + 0.5 * Math.cos(k * th + T)));
-      }
-      put(r0 * 1.1, 0, 0);
-    }
-  } else if (scene === 4) {                       // BURN-IN: a test card of vectors, slowly drifting, burning in
-    const card = [];
-    const ang = T * 0.12 * sp, s = 0.78 + 0.08 * Math.sin(T * 0.23 * sp), ox = 0.12 * Math.sin(T * 0.09 * sp);
-    const tr = (x, y) => [ox + s * (Math.cos(ang) * x - Math.sin(ang) * y), s * (Math.sin(ang) * x + Math.cos(ang) * y)];
-    const seg = (x0, y0, x1, y1, z, m) => { for (let i = 0; i <= m; i++) { const q = tr(x0 + (x1 - x0) * i / m, y0 + (y1 - y0) * i / m); put(q[0], q[1], z); } const q = tr(x1, y1); put(q[0], q[1], 0); };
-    for (let k = -4; k <= 4; k++) { seg(-0.9, k * 0.2, 0.9, k * 0.2, 0.35, 60); seg(k * 0.2, -0.9, k * 0.2, 0.9, 0.35, 60); }
-    for (let r of [0.25, 0.55, 0.85]) { const m = 260; for (let i = 0; i <= m; i++) { const q = tr(r * Math.cos(i / m * TAU), r * Math.sin(i / m * TAU)); put(q[0], q[1], 0.9); } }
-    seg(-0.9, -0.9, 0.9, 0.9, 0.8, 120); seg(-0.9, 0.9, 0.9, -0.9, 0.8, 120);
-    for (let b = 0; b < 6; b++) seg(-0.5 + b * 0.2, -0.35, -0.5 + b * 0.2, -0.15, 0.25 + b * 0.15, 30);
-  } else {                                        // SCOPE: the sound drawn by itself, X against Y
-    const N = 7000;
-    for (let i = 0; i < N; i++) { const s = scopeSample(i, N, t / 1000); put(s[0] * 0.75, s[1] * 0.75, 0.85); }
+/* ------------------------------------------------------------------ the beam's path, one frame */
+const MAXPTS = 26000;
+const tgt = new Float32Array(MAXPTS * 3);       // the path the patch asks for: x, y, z (brightness, 0 = blanked)
+const pts = new Float32Array(MAXPTS * 4);       // where the beam actually goes: x, y, energy, speed
+const beam = { x: 0, y: 0, vx: 0, vy: 0, load: 0 };
+let degauss = 9, sceneT = 0, lastNow = 0, wobble = 0, sizePunch = 0;
+const events = { kick() {} };
+
+/* the oscillators: a shape at phase a (radians); AUDIO reads the input's waveform (or the inner chord) */
+function osc(s, a, off) {
+  const f = a / TAU - Math.floor(a / TAU);
+  switch (s) {
+    case 0: return Math.sin(a);
+    case 1: return f < 0.5 ? 4 * f - 1 : 3 - 4 * f;
+    case 2: return 2 * f - 1;
+    case 3: return f < 0.5 ? 1 : -1;
+    default: return audioAt(f, off || 0);
   }
+}
+function audioAt(f, off) {
+  if (micOn && tdata) { const n = tdata.length >> 1; return Math.max(-1, Math.min(1, tdata[(Math.floor(f * n) + off) % tdata.length] * 3)); }
+  const u = f * 0.05 + sceneT * 0.001 + off * 0.0007, h = 110;
+  return 0.6 * Math.sin(TAU * h * u) + 0.3 * Math.sin(TAU * h * 3.003 * u + 0.5 * Math.sin(TAU * 0.13 * sceneT)) + 0.2 * Math.sin(TAU * h * 2.001 * u + 1.3);
+}
+/* the field: what the pixel engine was, now bending and lighting the beam's lines (0..1) */
+function field(x, y, t) {
+  const fr = 2 + P.ff * 14, w = P.fw;
+  const wx = x + w * 0.35 * Math.sin(y * 3.1 + t * 0.7), wy = y + w * 0.35 * Math.sin(x * 2.7 - t * 0.6);
+  let v;
+  switch (P.fg) {
+    case 0: v = Math.sin(fr * (wx * 0.8 + wy * 0.6) + t * 2.2); break;
+    case 1: v = Math.sin(fr * Math.hypot(wx, wy) - t * 2.5); break;
+    case 2: v = Math.sin(Math.round(fr / 2) * Math.atan2(wy, wx) + t * 1.6 + Math.hypot(wx, wy) * 2); break;
+    default: v = Math.sin(fr * 0.7 * wx + t) * Math.sin(fr * 0.7 * wy - t * 0.8);
+  }
+  return 0.5 + 0.5 * v;
+}
+function rot3(x, y, z, a, b) {                    // about x (a), then y (b)
+  const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+  const y1 = ca * y - sa * z, z1 = sa * y + ca * z;
+  return [cb * x + sb * z1, y1, -sb * x + cb * z1];
+}
+
+/* one copy of the path at time tt into tgt from n; returns the new n */
+function trace(n, cnt, tt, bright, copyAng, mirror) {
+  const lev = A.level * P.react, dispK = P.disp * (1 + lev * 1.2 + A.kick * P.react * 0.8);
+  const phX = TAU * P.xd * tt * 0.25, phY = TAU * P.yd * tt * 0.25, phZ = TAU * P.zd * tt * 0.5, phM = TAU * P.md * tt * 0.25;
+  const ft = tt * P.fs * 1.5;
+  const a3 = P.tilt * 1.1 + TAU * P.rx * tt * 0.05, b3 = TAU * P.ry * tt * 0.05, per = P.persp;
+  const sz = P.size * (1 + sizePunch);
+  const ca = Math.cos(copyAng), sa = Math.sin(copyAng);
+  const gate = u => P.zg > 0 ? 1 - P.zg * (1 - smooth(P.zw - 0.06, P.zw + 0.06, 0.5 + 0.5 * osc(P.zs, TAU * P.zr * u + phZ, 211))) : 1;
+  const out = (x, y, z, depth) => {
+    let [X, Y, Z] = rot3(x, y, depth, a3, b3);
+    const k = 1 / (1 + per * 0.55 * Z);
+    X *= k * sz; Y *= k * sz;
+    if (mirror) X = -X;
+    if (n < MAXPTS) { tgt[n * 3] = ca * X - sa * Y; tgt[n * 3 + 1] = sa * X + ca * Y; tgt[n * 3 + 2] = Math.max(0, z) * bright * (0.6 + 0.4 * k); n++; }
+  };
+  const blank = () => { if (n > 0 && n < MAXPTS) { tgt[n * 3] = tgt[n * 3 - 3]; tgt[n * 3 + 1] = tgt[n * 3 - 2]; tgt[n * 3 + 2] = 0; n++; } };
+  const M = u => osc(P.ms, TAU * P.mr * u + phM, 97);
+  if (P.scan === 0) {                             // VECTOR: X and Y draw the figure
+    for (let i = 0; i <= cnt; i++) {
+      const u = i / cnt, m = M(u);
+      let x = P.xa * osc(P.xs, TAU * P.xr * u + phX + P.xf * 4 * m, 0), y = P.ya * osc(P.ys, TAU * P.yr * u + phY + P.yf * 4 * m, 37);
+      let z = gate(u);
+      if (P.disp > 0 || P.zmod > 0) { const f = field(x, y, ft); const r = 1 + dispK * 0.5 * (f - 0.5); x *= r; y *= r; z *= 1 - P.zmod + P.zmod * f; }
+      out(x, y, z, P.ma * m * 0.7);
+    }
+  } else if (P.scan === 1 || P.scan === 3) {      // RASTER (and GRID: the same across): lines bent by the field
+    const L = Math.round(P.lines), passes = P.scan === 3 ? 2 : 1, per1 = Math.max(8, Math.floor(cnt / (L * passes)));
+    for (let pass = 0; pass < passes; pass++)
+      for (let j = 0; j < L; j++) {
+        const yl = 1 - 2 * (j + 0.5) / L, shift = P.xa * 0.15 * osc(P.xs, TAU * P.xr * j / L + phX, 0);
+        for (let i = 0; i < per1; i++) {
+          const u = i / (per1 - 1), xl = 2 * u - 1 + shift;
+          const px = pass ? yl : xl, py = pass ? xl : yl;
+          const f = field(px, py, ft), m = M(u);
+          const wave = P.ya * 0.25 * osc(P.ys, TAU * P.yr * u + phY + P.yf * 4 * m, 37);
+          const lift = dispK * 0.35 * (f - 0.5) + wave;
+          const z = gate(u) * (1 - P.zmod + P.zmod * f);
+          if (pass) out(px + lift, py, z, P.ma * m * 0.5); else out(px, py + lift, z, P.ma * m * 0.5 + lift * P.tilt * 1.5);
+        }
+        blank();
+      }
+  } else {                                        // POLAR: a spiral of rings, petals from X, a twist from Y
+    const L = Math.max(2, Math.round(P.lines / 2));
+    for (let i = 0; i <= cnt; i++) {
+      const u = i / cnt, th = TAU * L * u, m = M(u);
+      let r = 0.05 + u * 0.92;
+      r *= 1 + P.xa * 0.25 * osc(P.xs, P.xr * th + phX + P.xf * 4 * m, 0);
+      const t2 = th + P.ya * 0.6 * osc(P.ys, TAU * P.yr * u + phY, 37);
+      let x = r * Math.cos(t2), y = r * Math.sin(t2);
+      const f = field(x, y, ft);
+      const rr = 1 + dispK * 0.25 * (f - 0.5);
+      out(x * rr, y * rr, gate(u) * (1 - P.zmod + P.zmod * f), P.ma * m * 0.6);
+    }
+  }
+  blank();
   return n;
 }
+function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
-/* the yoke: the beam follows the path through a spring and damper (it overshoots and rings on sharp turns), the
- * high voltage sags with the load (the picture breathes), the degauss coil shakes it; the energy is dwell time */
+function path(now) {
+  const tt = sceneT * (0.25 + P.speed * 1.5);
+  const sym = Math.round(P.sym), mir = P.mir ? 2 : 1, ech = Math.round(P.echo);
+  const copies = sym * mir * (ech + 1), budget = 15000, cnt = Math.max(200, Math.floor(budget / copies));
+  let n = 0;
+  for (let e = ech; e >= 0; e--)                   // the echoes first (the oldest, dimmest), the present last
+    for (let s = 0; s < sym; s++)
+      for (let m = 0; m < mir; m++)
+        n = trace(n, cnt, tt - e * P.edel * 0.6, e ? Math.pow(0.6, e) : 1, TAU * s / sym, m === 1);
+  return n;
+}
+/* the exposure: where the path crowds (many copies, a small figure), each point gives less light, so the busiest
+ * parts glow instead of burning out (the 90th percentile of a 40 x 40 grid's counts against a reference) */
+const EXG = 40, exCount = new Uint16Array(EXG * EXG);
+let exK = 1;
+function exposure(n) {
+  exCount.fill(0);
+  for (let i = 0; i < n; i++) {
+    if (tgt[i * 3 + 2] <= 0) continue;
+    const gx = Math.floor((tgt[i * 3] * 0.5 + 0.5) * EXG), gy = Math.floor((tgt[i * 3 + 1] * 0.5 + 0.5) * EXG);
+    if (gx >= 0 && gy >= 0 && gx < EXG && gy < EXG) exCount[gy * EXG + gx]++;
+  }
+  const nz = []; for (let i = 0; i < exCount.length; i++) if (exCount[i]) nz.push(exCount[i]);
+  if (!nz.length) return;
+  nz.sort((a, b) => a - b);
+  const p90 = nz[Math.floor(nz.length * 0.9)], want = Math.max(0.12, Math.min(1, 110 / p90));
+  exK += (want - exK) * 0.15;
+}
 function deflect(n, now) {
+  exposure(n);
   const w = 0.9 - 0.62 * P.yoke, zeta = 0.95 - 0.8 * P.yoke;   // per point: stiffness, damping
   const w2 = w * w, c = 2 * zeta * w;
   const dg = Math.max(0, 1.6 - degauss);
@@ -244,16 +303,15 @@ function deflect(n, now) {
     }
     if (wobble > 0) x += wobble * 0.01 * Math.sin(y * 40 + now * 0.08);
     const sp = Math.hypot(beam.vx, beam.vy);
-    const z = tz > 0 ? tz : 0.006;                  // the retrace is never quite dark
+    const z = tz > 0 ? tz : 0.003;                  // the retrace is never quite dark
     /* every point is the same time: where the beam is slow the points crowd and the line is bright, where it is
      * fast they spread into a thread */
-    const e = z * gain * 8;
+    const e = z * gain * 8 * exK;
     pts[i * 4] = x; pts[i * 4 + 1] = y; pts[i * 4 + 2] = e; pts[i * 4 + 3] = sp;
     load += z;
   }
   beam.load += ((n ? load / n : 0) * 1.4 - beam.load) * 0.1;
 }
-
 /* ------------------------------------------------------------------ GL */
 function sh(type, src) {
   const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
@@ -273,8 +331,15 @@ out vec2 v; void main(){ vec2 q = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
 /* the phosphor: r = the flash (fast), g = the afterglow (slow), b = burn-in, a = - */
 const decayP = prog(FSQ, `#version 300 es
 precision highp float; in vec2 v; out vec4 o;
-uniform sampler2D uP; uniform float uKf, uKs, uBurnIn, uBurnOut;
-void main(){ vec4 p = texture(uP, v); o = vec4(p.r * uKf, p.g * uKs, min(4.0, p.b * uBurnOut + (p.r + p.g) * uBurnIn), 1); }`);
+uniform sampler2D uP; uniform float uKf, uKs, uBurnIn, uBurnOut, uFb, uZoom; uniform vec2 uRotCS, uShift;
+void main(){
+  vec4 p = texture(uP, v);
+  vec2 q = v - 0.5;                                        // the feedback: the afterglow seen again, zoomed, turned, shifted
+  vec2 s = vec2(uRotCS.x * q.x + uRotCS.y * q.y, -uRotCS.y * q.x + uRotCS.x * q.y) / uZoom + 0.5 - uShift;
+  float inb = step(0.0, s.x) * step(s.x, 1.0) * step(0.0, s.y) * step(s.y, 1.0);
+  vec4 f = texture(uP, s) * inb;
+  float slow = mix(p.g, max(p.g * 0.3, f.g * 0.97 - 0.012), uFb);   // (a floor: the haze of repeated sampling dies, the echoes stay)
+  o = vec4(p.r * uKf, slow * uKs, min(4.0, p.b * uBurnOut + (p.r + p.g) * uBurnIn), 1); }`);
 
 /* the beam: a segment between two points as a quad, a Gaussian spot swept along it */
 const beamP = prog(`#version 300 es
@@ -379,53 +444,55 @@ const empty = gl.createVertexArray();
 function pass(pr, target) { gl.useProgram(pr.p); gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.f : null); gl.viewport(0, 0, target ? target.w : cv.width, target ? target.h : cv.height); }
 function bindTex(unit, t, loc) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t.t); gl.uniform1i(loc, unit); }
 
+
 let clearBurn = false;
 function frame(now) {
   const dt = Math.min(50, lastNow ? now - lastNow : 16); lastNow = now;
   sceneT += dt / 1000; degauss += dt / 1000; wobble *= 0.9;
   audioTick(now, dt);
-  /* the phosphor fades: flash ~25 ms, afterglow 60 ms .. 2.5 s, burn-in builds over minutes, fades slower */
-  const tauS = 0.06 * Math.pow(42, P.persist);
-  bindDecay(dt, tauS);
-  /* the beam */
-  const n = path(now, dt);
+  sizePunch = P.react * 0.12 * A.kick;
+  bindDecay(dt, 0.06 * Math.pow(42, P.persist));
+  const n = path(now);
   deflect(n, now);
   gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pts, 0, n * 4);
   pass(beamP, PB);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.FUNC_ADD);
-  gl.uniform1f(beamP.u.uW, (0.0035 + P.focus * 0.016) * (1 + A.hi * 0.4));
+  gl.uniform1f(beamP.u.uW, (0.0035 + P.focus * 0.016) * (1 + A.hi * 0.4 * P.react));
   gl.uniform2f(beamP.u.uAsp, 1, 1);
   gl.bindVertexArray(vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.max(0, n - 1)); gl.bindVertexArray(null);
   gl.disable(gl.BLEND);
   [PA, PB] = [PB, PA];
-  /* the glow */
   gl.bindVertexArray(empty);
   pass(downP, G1); bindTex(0, PA, downP.u.uP); gl.uniform2f(downP.u.uTx, 1 / S, 1 / S); gl.drawArrays(gl.TRIANGLES, 0, 3);
   for (let k = 0; k < 2; k++) {
     pass(blurP, G2); bindTex(0, G1, blurP.u.uP); gl.uniform2f(blurP.u.uDir, (1 + k) / G1.w, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
     pass(blurP, G1); bindTex(0, G2, blurP.u.uP); gl.uniform2f(blurP.u.uDir, 0, (1 + k) / G1.h); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  /* the tube */
   pass(presP, null);
   bindTex(0, PA, presP.u.uP); bindTex(1, G1, presP.u.uG);
   const box = Math.min(cv.width, cv.height) * 0.96;
   gl.uniform2f(presP.u.uRes, cv.width, cv.height); gl.uniform2f(presP.u.uBox, box, box);
-  gl.uniform1i(presP.u.uTube, tube); gl.uniform1f(presP.u.uCurve, P.curve * 2); gl.uniform1f(presP.u.uTime, now / 1000);
-  gl.uniform1f(presP.u.uConv, 0.006 + 0.02 * A.hi + 0.01 * Math.max(0, 1.6 - degauss));
+  gl.uniform1i(presP.u.uTube, P.tube); gl.uniform1f(presP.u.uCurve, P.glass * 2); gl.uniform1f(presP.u.uTime, now / 1000);
+  gl.uniform1f(presP.u.uConv, 0.006 + 0.02 * A.hi * P.react + 0.01 * Math.max(0, 1.6 - degauss));
   gl.uniform1f(presP.u.uDg, Math.max(0, 1 - degauss / 1.6));
   gl.uniform1f(presP.u.uExp, 1.0);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.bindVertexArray(null);
 }
 function bindDecay(dt, tauS) {
+  const f = dt / 16.67, z = Math.pow(1 + P.fbz * 0.08 + P.react * A.kick * 0.04 * (P.fbm > 0 ? 1 : 0), f), a = P.fbr * 0.03 * f;
   gl.bindVertexArray(empty);
   pass(decayP, PB); bindTex(0, PA, decayP.u.uP);
   gl.uniform1f(decayP.u.uKf, Math.exp(-dt / 25));
-  gl.uniform1f(decayP.u.uKs, Math.exp(-dt / (tauS * 1000)));
+  gl.uniform1f(decayP.u.uKs, Math.exp(-dt / (tauS * 1000)) * Math.pow(1 - 0.03 * P.fbm, dt / 16.67));
   gl.uniform1f(decayP.u.uBurnIn, P.burn * P.burn * 0.0009 * dt / 16);
   gl.uniform1f(decayP.u.uBurnOut, clearBurn ? 0 : Math.exp(-dt / (1000 * (20 + 400 * P.burn))));
+  gl.uniform1f(decayP.u.uFb, P.fbm);
+  gl.uniform1f(decayP.u.uZoom, z);
+  gl.uniform2f(decayP.u.uRotCS, Math.cos(a), Math.sin(a));
+  gl.uniform2f(decayP.u.uShift, P.fbx * 0.006 * f, P.fby * 0.006 * f);
   clearBurn = false;
-  gl.drawArrays(gl.TRIANGLES, 0, 3);          /* (the beam adds into PB next, then the two swap) */
+  gl.drawArrays(gl.TRIANGLES, 0, 3);              /* (the beam adds into PB next, then the two swap) */
   gl.bindVertexArray(null);
 }
 
@@ -436,27 +503,50 @@ function fit() {
   const want = Math.min(1024, Math.max(384, 1 << Math.round(Math.log2(Math.min(cv.width, cv.height)))));
   if (want !== S) makeBuffers(want);
 }
-function setScene(i) {
-  scene = i; sceneT = 0; tube = SCENE_TUBE[i];
-  const s = SCENE_SET[i];
-  ['persist', 'focus', 'yoke', 'sag', 'burn', 'speed', 'gain'].forEach((k, j) => P[k] = s[j]);
-  syncUI();
-  if (i === 3) degauss = 0;
+let page = 'OSC';
+const fmt = (d, v) => d[7] && Array.isArray(d[7]) ? d[7][v] : d[7] === 1 ? String(Math.round(v)) : v.toFixed(2);
+function renderPanel() {
+  const el = document.getElementById('panel'); let grp = '', h = '';
+  DEF.filter(d => d[1] === page).forEach(d => {
+    if (d[2] !== grp) { grp = d[2]; h += `<div class="grp">${grp}</div>`; }
+    if (Array.isArray(d[7])) h += `<div class="p"><span>${d[3]}</span><div class="opts">${d[7].map((o, i) => `<button data-k="${d[0]}" data-v="${i}" class="${P[d[0]] === i ? 'on' : ''}">${o}</button>`).join('')}</div></div>`;
+    else h += `<label class="p"><span>${d[3]}</span><input type="range" data-k="${d[0]}" min="${d[4]}" max="${d[5]}" step="${d[7] === 1 ? 1 : 0.01}" value="${P[d[0]]}"></label>`;
+  });
+  el.innerHTML = h;
 }
 function syncUI() {
-  document.querySelectorAll('#scenes button').forEach((b, i) => b.classList.toggle('on', i === scene));
-  document.querySelectorAll('#tubes button').forEach((b, i) => b.classList.toggle('on', i === tube));
-  SLIDERS.forEach(([k]) => { const el = document.getElementById('s_' + k); if (el) el.value = P[k]; });
+  document.querySelectorAll('#scenes button').forEach((b, i) => b.classList.toggle('on', i === sceneIdx));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.textContent === page));
   document.getElementById('beat').classList.toggle('on', beatOn);
   document.getElementById('mic').classList.toggle('on', micOn);
+  renderPanel();
 }
-SCENES.forEach((n, i) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => setScene(i); document.getElementById('scenes').appendChild(b); });
-TUBES.forEach((n, i) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { tube = i; syncUI(); }; document.getElementById('tubes').appendChild(b); });
-SLIDERS.forEach(([k, lab]) => {
-  const l = document.createElement('label'); l.innerHTML = `<span>${lab}</span>`;
-  const r = document.createElement('input'); r.type = 'range'; r.min = 0; r.max = 1; r.step = 0.01; r.value = P[k]; r.id = 's_' + k;
-  r.oninput = () => { P[k] = +r.value; }; l.appendChild(r); document.getElementById('sliders').appendChild(l);
-});
+function setScene(i) { sceneIdx = i; P = Object.assign(base(), SCENES[i][1]); sceneT = 0; if (SCENES[i][0] === 'DEGAUSS') degauss = 0; syncUI(); }
+/* the dice: a random patch, inside what tends to look good */
+function dice() {
+  const r = Math.random, pick = a => a[Math.floor(r() * a.length)], q = (a, b) => a + (b - a) * r();
+  const p = base();
+  p.scan = pick([0, 0, 1, 2, 3]);
+  p.xs = pick([0, 0, 0, 1, 2, 3]); p.ys = pick([0, 0, 0, 1, 3]); p.ms = pick([0, 1, 2]);
+  p.xr = pick([1, 2, 3, 3, 4, 5, 7]); p.yr = pick([1, 2, 2, 3, 4, 5]); p.mr = pick([1, 2, 3]);
+  p.xd = q(-0.3, 0.3); p.yd = q(-0.3, 0.3); p.md = q(-0.4, 0.4);
+  p.xf = r() < 0.4 ? q(0, 0.6) : 0; p.yf = r() < 0.3 ? q(0, 0.5) : 0; p.ma = q(0, 0.7);
+  p.xa = q(0.3, 0.95); p.ya = q(0.3, 0.95);
+  if (r() < 0.3) { p.zg = q(0.5, 1); p.zr = pick([12, 24, 36, 48, 64, 96]); p.zs = pick([0, 3]); p.zw = q(0.3, 0.7); }
+  p.lines = Math.round(q(10, 56)); p.disp = r() < 0.7 ? q(0.2, 0.9) : 0; p.zmod = q(0, 0.9); p.fg = pick([0, 1, 2, 3]);
+  p.ff = q(0.1, 0.8); p.fs = q(-0.6, 0.6); p.fw = q(0, 0.6);
+  p.sym = pick([1, 1, 1, 2, 3, 4, 5, 6]); p.mir = r() < 0.3 ? 1 : 0; p.echo = pick([0, 0, 0, 1, 2]); p.edel = q(0.1, 0.6);
+  p.tilt = p.scan === 1 || p.scan === 3 ? q(0.2, 0.7) : q(-0.2, 0.2); p.rx = q(-0.3, 0.3); p.ry = q(-0.3, 0.3); p.persp = q(0.2, 0.8);
+  p.size = p.sym > 1 ? q(0.5, 0.9) : q(0.75, 1.1);
+  if (r() < 0.4) { p.fbm = q(0.5, 0.9); p.fbz = q(-0.5, 0.6); p.fbr = q(-0.6, 0.6); p.size *= 0.75; }
+  p.tube = pick([0, 1, 1, 2, 3]); p.persist = q(0.3, 0.75); p.focus = q(0.15, 0.45); p.yoke = q(0.2, 0.7); p.speed = q(0.3, 0.7);
+  P = p; sceneIdx = -1; syncUI();
+}
+SCENES.forEach((s, i) => { const b = document.createElement('button'); b.textContent = s[0]; b.onclick = () => setScene(i); document.getElementById('scenes').appendChild(b); });
+PAGES.forEach(pg => { const b = document.createElement('button'); b.className = 'tab'; b.textContent = pg; b.onclick = () => { page = pg; syncUI(); }; document.getElementById('tabs').appendChild(b); });
+document.getElementById('panel').addEventListener('input', e => { const k = e.target.dataset.k; if (k) { P[k] = +e.target.value; sceneIdx = -1; document.querySelectorAll('#scenes button').forEach(b => b.classList.remove('on')); } });
+document.getElementById('panel').addEventListener('click', e => { const k = e.target.dataset && e.target.dataset.k; if (k && e.target.tagName === 'BUTTON') { P[k] = +e.target.dataset.v; sceneIdx = -1; syncUI(); } });
+document.getElementById('dice').onclick = dice;
 document.getElementById('degauss').onclick = () => { degauss = 0; };
 document.getElementById('kick').onclick = () => kick(performance.now());
 document.getElementById('beat').onclick = () => { beatOn = !beatOn; if (beatOn) micOn = false; syncUI(); };
@@ -470,9 +560,9 @@ window.addEventListener('resize', fit);
 const params = new URLSearchParams(location.hash.slice(1));
 fit();
 setScene(+(params.get('scene') || 0));
-if (params.has('tube')) { tube = +params.get('tube'); syncUI(); }
+if (params.has('dice')) { let s = +params.get('dice'); const r0 = Math.random; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; dice(); Math.random = r0; }
 if (params.has('full')) { document.body.classList.add('full'); fit(); }
-if (params.has('t')) {                    // (tests) run a fixed number of frames at 60 Hz, then stop
+if (params.has('t')) {                    // (tests) a fixed number of frames at 60 Hz, then stop
   const nf = +params.get('t'); let t = 0;
   for (let i = 0; i < nf; i++) { t += 16.67; frame(t); }
   window.__step = k => { for (let i = 0; i < k; i++) { t += 16.67; frame(t); } };
@@ -480,6 +570,7 @@ if (params.has('t')) {                    // (tests) run a fixed number of frame
 } else {
   const loop = now => { frame(now); requestAnimationFrame(loop); };
   requestAnimationFrame(loop);
+}
 }
 </script>
 </body>
