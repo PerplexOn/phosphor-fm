@@ -60,7 +60,8 @@ Oscillator shapes: SINE, TRIANGLE, SAW, SQUARE, AUDIO (the input's waveform: a r
 | PLAY | Run / hold the motion |
 | ARP | Input: COMPUTER ↔ INTERFACE |
 | GLO | Overlay on/off |
-| HOME | Test readout: drawing time of a picture, audio interrupt load |
+| HOME, tap | Test readout: drawing time of a picture, audio interrupt load |
+| HOME, hold | Legend: pages, scenes and hold keys, the current ones highlighted |
 | MASTER | Monitor level of the input |
 | OCT− + OCT+ 5 s | Update mode |
 
@@ -113,4 +114,17 @@ Install with Felucca's `tools/fm1_install.py`: `python3 fm1_install.py phosphor.
 The eight scenes live in one record in flash sector 15 of the FM-1 firmware data area (0xF3000); if a PlayLoop song is listed there, the next free sector down (14 … 8) is used. PlayLoop FM keeps
 its songs in the same area and lists them in an index; Phosphor FM never touches a sector a song is listed in. If
 all eight (15 … 8) are taken it writes nothing and shows NO FREE SECTOR. A save stops the sound for about 50 ms (the flash erase).
+
+## On-screen overlay
+
+The overlay stays out of the picture until a control is touched, and is drawn on the picture dimmed to a quarter.
+
+- **Knob map** (a page key, OCT−/+, a knob, FX, ALGORITHM or PRESETS): the page name, then four columns that stand
+  where K1–K4 stand, each with its label and value bar (bipolar values from the middle, small whole-number ranges
+  as steps). The column being turned is highlighted; its full name and value show top right.
+- **Control tags**: FX, ALGO and PRE appear as outlined tags where that control does something on this page, and
+  filled while it is held or turned. Holding FX shows the second four knobs.
+- **Messages** (scenes, hold keys, saving) use one line at the bottom.
+- **Legend**: hold HOME.
+- GLO turns the overlay off (the legend still works).
 

@@ -1,0 +1,43 @@
+echo the overlay: knob map, FX, ALGO, legend
+wait 4000
+tap w2
+wait 1500
+tap b5
+wait 300
+shot ui_page
+turn K2 6
+wait 200
+shot ui_turn
+down FX
+wait 200
+turn K1 -3
+wait 200
+shot ui_fx
+up FX
+wait 2600
+tap b1
+turn ALGO 1
+wait 200
+shot ui_algo
+wait 1900
+shot ui_algo_idle
+tap b6
+turn K1 2
+wait 200
+shot ui_int
+down HOME
+wait 600
+shot ui_legend
+expect hud
+up HOME
+wait 100
+tap HOME
+wait 100
+shot ui_draw
+tap w3
+wait 300
+shot ui_scene
+tap b5
+turn PRESETS 1
+wait 200
+shot ui_pre

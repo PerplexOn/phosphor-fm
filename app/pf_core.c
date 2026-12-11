@@ -192,9 +192,26 @@ static uint32_t hud_until;
 static int hud_shown, lat_hud;
 static int spl_wait, spl_lat, spl_key;
 static uint32_t spl_ms;
+/* what the overlay shows: a message (hud_a/hud_b), the knob map of the page, or the legend (HOME held) */
+enum { OV_MSG, OV_MAP, OV_LEGEND };
+static int ov_mode, ov_lat;
+static int map_act = -1, map_par = -1, map_fx, map_fx_lat; /* the knob column touched, the last turned parameter */
+static uint32_t map_par_until, home_t0;
+static int home_legend;
+#define MAP_Y 186                        /* the knob map: 54 px at the bottom */
+#define MSG_Y HUD_Y
+
+static void map_show(int col, int par)
+{
+    map_act = col;
+    if (par >= 0) { map_par = par; map_par_until = now_ms + 1800u; }
+    ov_mode = OV_MAP;
+    hud_until = now_ms + 2400u;
+}
 
 static void hud_show(const char *a, const char *b, float bar)
 {
+    ov_mode = OV_MSG;
     pl_strncpy(hud_a, a, sizeof hud_a);
     pl_strncpy(hud_b, b ? b : "", sizeof hud_b);
     hud_bar = bar;
@@ -475,6 +492,22 @@ static void leds(void)
     pf_leds[B_OCTDN] = pf_leds[B_OCTUP] = LED_GLOW;
 }
 
+static void turn_quiet(int p, int c)
+{
+    const pf_param_t *q = &pf_param[p];
+    float step = q->kind == PK_F ? (q->hi - q->lo) / 100.0f : 1.0f;
+    if (q->kind == PK_E) {               /* choices wrap round */
+        int n = (int)(q->hi - q->lo) + 1, v = ((int)(now_s.p[p] + 0.5f) + (c > 0 ? 1 : -1) + n) % n;
+        now_s.p[p] = target.p[p] = (float)v;
+    } else set_par(p, now_s.p[p] + (float)c * step);
+}
+
+static void turn_at(int p, int c, int col)
+{
+    turn_quiet(p, c);
+    map_show(col, p);
+}
+
 static void turn(int p, int c)
 {
     const pf_param_t *q = &pf_param[p];
@@ -492,6 +525,7 @@ int pf_app_frame(const pf_input_t *in, uint32_t ms)
     float dt = pl_u2f(ms - last_ms) * 0.001f;
     int fx = (in->buttons >> B_FX) & 1u, save = (in->buttons >> B_SAVE) & 1u, st0 = plat_input_state();
     static int st_prev;
+    static uint32_t prev_fx;
     if (dt > 0.1f) dt = 0.1f;
     last_ms = ms;
     now_ms = ms;
@@ -541,11 +575,11 @@ int pf_app_frame(const pf_input_t *in, uint32_t ms)
     }
     /* black keys 1..8: the pages */
     for (i = 0; i < NPAGE; i++)
-        if (down & (1u << BK[i])) { page = (int)i; hud_show(PAGES[page].name, "", -1.0f); }
+        if (down & (1u << BK[i])) { page = (int)i; map_show(-1, -1); }
 
     /* buttons */
-    if (bdown & (1u << B_OCTDN)) { page = (page + NPAGE - 1) % NPAGE; hud_show(PAGES[page].name, "", -1.0f); }
-    if (bdown & (1u << B_OCTUP)) { page = (page + 1) % NPAGE; hud_show(PAGES[page].name, "", -1.0f); }
+    if (bdown & (1u << B_OCTDN)) { page = (page + NPAGE - 1) % NPAGE; map_show(-1, -1); }
+    if (bdown & (1u << B_OCTUP)) { page = (page + 1) % NPAGE; map_show(-1, -1); }
     if (bdown & (1u << B_PLAY)) { running = !running; hud_show(running ? "RUN" : "HOLD", "", -1.0f); }
     if (bdown & (1u << B_REC)) dice();
     if (bdown & (1u << B_GLO)) hud_on = !hud_on;
@@ -562,12 +596,19 @@ int pf_app_frame(const pf_input_t *in, uint32_t ms)
             factory_ask = ms | 1u;
             hud_show("FACTORY SCENES?", "SAVE+HOME AGAIN", -1.0f);
         }
-    } else if (bdown & (1u << B_HOME)) {
-        char b[24];
-        int dm, ap;
-        plat_stats(&dm, &ap);
-        g_fmt(b, sizeof b, "%d MS  AUDIO %d%%", dm, ap);
-        hud_show("DRAW", b, -1.0f);
+    } else if (bdown & (1u << B_HOME)) home_t0 = ms | 1u;
+    if (home_t0 && (in->buttons >> B_HOME) & 1u) {
+        if (ms - home_t0 > 350u) home_legend = 1;  /* held: the legend, as long as HOME is down */
+    } else if (home_t0) {                            /* let go: a tap shows the drawing time */
+        if (!home_legend && !save) {
+            char b[24];
+            int dm, ap;
+            plat_stats(&dm, &ap);
+            g_fmt(b, sizeof b, "%d MS  AUDIO %d%%", dm, ap);
+            hud_show("DRAW", b, -1.0f);
+        }
+        home_t0 = 0;
+        home_legend = 0;
     }
     if (st0 != st_prev) {
         hud_show(st0 == 0 ? "INPUT: COMPUTER" : st0 == 1 ? "INPUT: INTERFACE" : "INTERFACE OK",
@@ -579,11 +620,15 @@ int pf_app_frame(const pf_input_t *in, uint32_t ms)
      * page's choices. A turned knob stops the glide for that knob only. */
     for (k = E_K1; k <= E_K4; k++) {
         int c = in->enc[k], p = PAGES[page].knob[(int)(k - E_K1) + (fx ? 4 : 0)];
-        if (c && p != NO) turn(p, c);
+        if (c && p != NO) turn_at(p, c, (int)(k - E_K1));
     }
+    if ((uint32_t)fx != prev_fx && PAGES[page].knob[4] != NO) map_show(-1, -1);   /* FX: the second four */
+    if (fx && ov_mode == OV_MAP && PAGES[page].knob[4] != NO) hud_until = ms + 1200u;   /* stays while FX is held */
+    prev_fx = (uint32_t)fx;
+    map_fx = fx;
     if (in->enc[E_SELECT]) turn(P_speed, in->enc[E_SELECT]);
-    if (in->enc[E_ALGO] && PAGES[page].algo != NO) turn(PAGES[page].algo, in->enc[E_ALGO]);
-    if (in->enc[E_PRESETS] && PAGES[page].presets != NO) turn(PAGES[page].presets, in->enc[E_PRESETS]);
+    if (in->enc[E_ALGO] && PAGES[page].algo != NO) turn_at(PAGES[page].algo, in->enc[E_ALGO], 4);
+    if (in->enc[E_PRESETS] && PAGES[page].presets != NO) turn_at(PAGES[page].presets, in->enc[E_PRESETS], 5);
 
     /* the glide to a recalled scene: ~0.5 s (numbers only; choices jumped) */
     if (gliding) {
@@ -604,11 +649,144 @@ int pf_app_frame(const pf_input_t *in, uint32_t ms)
     else { kick_env *= 0.85f; if (kick_env < 0.02f) kick_env = 0.0f; }
 
     make_state(dt);
-    hud_shown = hud_on && (int32_t)(hud_until - ms) > 0;
+    hud_shown = home_legend || (hud_on && (int32_t)(hud_until - ms) > 0);
     leds();
     pf_dirty_y0 = 0;
     pf_dirty_y1 = PF_H - 1;
     return 1;
+}
+
+/* ------------------------------------------------------------------ the knob map and the legend
+ * One rule for the whole overlay: white text on the picture dimmed to a quarter; a control's name in small block
+ * capitals, in an outline when it can be used, filled while it is being touched. The four columns stand where
+ * K1..K4 stand. */
+static const char *map_label(int p)     /* the column's label (at most 54 px); the full name shows on a turn */
+{
+    if (p == P_sym) return "SYM";
+    if (p == P_edel) return "DELAY";
+    if (p == P_fbm) return "MIX";
+    if (p == P_echo) return "ECHO";
+    return pf_param[p].name;
+}
+
+static int chip_w(const char *s) { return g_text_w(s) + 8; }
+static int chip(const char *s, int x, int y, int filled)   /* a control's name (text at y); returns its width */
+{
+    int w = chip_w(s);
+    if (filled) { g_fill(x, y - 1, w, 17, C_INK); g_text(s, x + 4, y, C_PAPER); }
+    else { g_rect(x, y - 1, w, 17, C_INK); g_text(s, x + 4, y, C_INK); }
+    return w;
+}
+
+static void item(const char *s, int x, int y, int on)    /* a legend line; the current one filled */
+{
+    if (on) { g_fill(x - 3, y - 1, g_text_w(s) + 6, 15, C_INK); g_text(s, x, y, C_PAPER); }
+    else g_text(s, x, y, C_INK);
+}
+
+static void heading(const char *a, const char *b, int y)
+{
+    int x;
+    g_text(a, 8, y, C_INK);
+    g_text_r(b, PF_W - 8, y, C_INK);
+    for (x = 8; x < PF_W - 8; x += 2) g_pixel(x, y + 16, C_INK);
+}
+
+static void value_bar(int p, int x, int y, int w)
+{
+    const pf_param_t *q = &pf_param[p];
+    float v = now_s.p[p], t = pl_clampf((v - q->lo) / (q->hi - q->lo), 0.0f, 1.0f);
+    int n = (int)(q->hi - q->lo) + 1, i;
+    if (q->kind == PK_I && n <= 9) {                   /* few steps: one cell each */
+        int cw = (w + 2) / n, k = (int)(v - q->lo + 0.5f);
+        for (i = 0; i < n; i++) {
+            if (i <= k) g_fill(x + i * cw, y, cw - 2, 3, C_INK);
+            else g_pixel(x + i * cw + (cw - 2) / 2, y + 1, C_INK);
+        }
+        return;
+    }
+    for (i = 0; i < w; i += 2) g_pixel(x + i, y + 1, C_INK);   /* the track: a dotted hairline */
+    if (q->lo < 0.0f) {                                /* bipolar: from the middle */
+        int m = x + w / 2, e = x + (int)(t * (float)w + 0.5f);
+        g_fill(e < m ? e : m, y, e < m ? m - e : e - m, 3, C_INK);
+        g_fill(m, y - 2, 1, 7, C_INK);
+    } else g_fill(x, y, (int)(t * (float)w + 0.5f), 3, C_INK);
+}
+
+static void draw_map(void)
+{
+    const page_t *pg = &PAGES[page];
+    int y = MAP_Y, x, c, two = pg->knob[4] != NO, fx = two && map_fx_lat, xr = PF_W - 8;
+    int turned = map_par >= 0 && (int32_t)(map_par_until - now_ms) > 0;
+    char v[24];
+    g_fill(0, y, PF_W, PF_H - y, C_PAPER);
+    /* the head: the page, FX when it has a second four; on the right what was just turned, else ALGO / PRE */
+    x = 8 + g_text(pg->name, 8, y + 6, C_INK) + 6;
+    if (two) x += chip("FX", x, y + 6, fx) + 6;
+    if (turned && map_par != pg->algo && map_par != pg->presets) {
+        par_text(v, sizeof v, map_par);
+        if (map_par == P_mir) pl_strncpy(v, now_s.p[P_mir] > 0.5f ? "MIRROR" : "NO MIRROR", sizeof v);
+        g_text_r(v, xr, y + 6, C_INK);
+        xr -= g_text_w(v) + 6;
+        if (pf_param[map_par].kind != PK_E) g_text_r(pf_param[map_par].name, xr, y + 6, C_INK);
+    } else {
+        static const char *const TAG[2] = {"ALGO", "PRE"};
+        char t[2][24];
+        int k, need = 0, quiet = -1;
+        for (k = 0; k < 2; k++) {                       /* both, if they fit; else PRE's value only once turned */
+            int p = k ? pg->presets : pg->algo;
+            t[k][0] = 0;
+            if (p == NO) continue;
+            par_text(t[k], sizeof t[k], p);
+            if (p == P_mir) pl_strncpy(t[k], now_s.p[P_mir] > 0.5f ? "MIRROR" : "NO MIRROR", sizeof t[k]);
+            need += chip_w(TAG[k]) + 4 + g_text_w(t[k]) + 10;
+        }
+        if (need > xr - x && pg->presets != NO && !(map_act == 5 && turned)) quiet = 1;
+        else if (need > xr - x) quiet = 0;
+        for (k = 1; k >= 0; k--) {
+            int p = k ? pg->presets : pg->algo;
+            if (p == NO) continue;
+            if (k != quiet) {
+                g_text_r(t[k], xr, y + 6, C_INK);
+                xr -= g_text_w(t[k]) + 4;
+            }
+            xr -= chip_w(TAG[k]);
+            chip(TAG[k], xr, y + 6, map_act == 4 + k && turned);
+            xr -= 10;
+        }
+    }
+    /* the four knobs */
+    for (c = 0; c < 4; c++) {
+        int p = pg->knob[c + (fx ? 4 : 0)], cx = c * 60 + 3;
+        if (p == NO) { int i; for (i = 0; i < 54; i += 4) g_pixel(cx + i, y + 46, C_INK); continue; }
+        if (c == map_act) {
+            g_fill(cx - 2, y + 24, g_text_w(map_label(p)) + 4, 16, C_INK);
+            g_text(map_label(p), cx, y + 25, C_PAPER);
+        } else g_text(map_label(p), cx, y + 25, C_INK);
+        value_bar(p, cx, y + 45, 54);
+    }
+}
+
+static void draw_legend(void)                    /* HOME held: what every key does, the current ones filled */
+{
+    char n[24];
+    int i;
+    g_fill(0, 0, PF_W, PF_H, C_PAPER);
+    heading("PAGES", "BLACK KEYS", 2);
+    for (i = 0; i < NPAGE; i++) {
+        g_fmt(n, sizeof n, "%d  %s", i + 1, PAGES[i].name);
+        item(n, 8 + (i / 4) * 116, 21 + (i % 4) * 14, i == page);
+    }
+    heading("SCENES", "WHITE 1-8", 82);
+    for (i = 0; i < NSCENE; i++) {
+        g_fmt(n, sizeof n, "%d  %s", i + 1, scene_name(i));
+        item(n, 8 + (i / 4) * 116, 101 + (i % 4) * 14, i == scene_cur);
+    }
+    heading("HOLD", "WHITE 9-16", 162);
+    for (i = 0; i < NPERF; i++) {
+        g_fmt(n, sizeof n, "%d  %s", i + 9, PERF_NAME[i]);
+        item(n, 8 + (i / 4) * 116, 181 + (i % 4) * 14, (int)((perf >> i) & 1u));
+    }
 }
 
 /* ------------------------------------------------------------------ drawing */
@@ -635,15 +813,20 @@ void pf_frame_show(void)
     if (spl_lat) { lat_hud = 0; return; }
     pf_synth_show();
     lat_hud = hud_shown;
-    if (lat_hud) {                                      /* the overlay into the 1-bit canvas: name, value, a bar */
-        g_noclip();
-        g_fill(0, HUD_Y, PF_W, HUD_H, C_PAPER);
-        g_text(hud_a, 8, HUD_Y + 5, C_INK);
-        if (hud_b[0]) g_text_r(hud_b, PF_W - 8, HUD_Y + 5, C_INK);
+    ov_lat = home_legend ? OV_LEGEND : ov_mode;
+    map_fx_lat = map_fx;
+    if (!lat_hud) return;
+    g_noclip();
+    if (ov_lat == OV_LEGEND) draw_legend();
+    else if (ov_lat == OV_MAP) draw_map();
+    else {                                              /* a message: name, value, a hairline bar */
+        g_fill(0, MSG_Y, PF_W, PF_H - MSG_Y, C_PAPER);
+        g_text(hud_a, 8, MSG_Y + 6, C_INK);
+        if (hud_b[0]) g_text_r(hud_b, PF_W - 8, MSG_Y + 6, C_INK);
         if (hud_bar >= 0.0f) {
-            int w = (int)(pl_clampf(hud_bar, 0.0f, 1.0f) * (float)(PF_W - 16) + 0.5f);
-            g_rect(8, HUD_Y + 23, PF_W - 16, 6, C_INK);
-            g_fill(8, HUD_Y + 23, w, 6, C_INK);
+            int w = (int)(pl_clampf(hud_bar, 0.0f, 1.0f) * (float)(PF_W - 16) + 0.5f), x;
+            for (x = 8; x < PF_W - 8; x += 2) g_pixel(x, MSG_Y + 26, C_INK);
+            g_fill(8, MSG_Y + 25, w, 3, C_INK);
         }
     }
 }
@@ -652,9 +835,10 @@ void pf_render_rows(uint16_t *out, int y0, int n)
 {
     int y, x;
     if (spl_lat) { pf_splash_rows(out, y0, n); return; }
+    int top = ov_lat == OV_LEGEND ? 0 : ov_lat == OV_MAP ? MAP_Y : MSG_Y;
     pf_synth_rows(out, y0, n, PF_W);
-    if (!lat_hud || y0 + n <= HUD_Y) return;
-    for (y = y0 < HUD_Y ? HUD_Y : y0; y < y0 + n; y++) {   /* the overlay: the picture dimmed to a quarter, text white */
+    if (!lat_hud || y0 + n <= top) return;
+    for (y = y0 < top ? top : y0; y < y0 + n; y++) {   /* the overlay: the picture dimmed to a quarter, text white */
         uint16_t *o = out + (y - y0) * PF_W;
         const uint8_t *fb = &g_fb[y * GSTRIDE];
         for (x = 0; x < PF_W; x++)
