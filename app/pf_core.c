@@ -4,6 +4,7 @@
  * highs) that moves the picture, the overlay and the LEDs. Each frame it turns the knobs into the synth state
  * (pf_synth.h), which the FM-1 renders and the HD viewer receives. */
 #include "pf_app.h"
+#include "pf_splash.h"
 #include "pf_synth.h"
 #include "pl_gfx.h"
 #include "pl_math.h"
@@ -243,6 +244,8 @@ static char hud_a[24], hud_b[24];
 static float hud_bar = -1.0f;
 static uint32_t hud_until;
 static int hud_shown, lat_hud;
+static int spl_wait, spl_lat, spl_key;
+static uint32_t spl_ms;
 
 static void hud_show(const char *a, const char *b, float bar)
 {
@@ -315,7 +318,7 @@ void pf_app_init(float sample_rate)
     pf_synth_reset();
     g_noclip();
     g_clear(C_PAPER);
-    hud_show("PHOSPHOR FM", PF_VERSION, -1.0f);
+    spl_wait = 1;                                       /* the intro starts with the first frame (pf_splash.c) */
     hud_until = 2500u;
     pf_dirty_y0 = 0;
     pf_dirty_y1 = PF_H - 1;
@@ -542,6 +545,15 @@ int pf_app_frame(const pf_input_t *in, uint32_t ms)
         frame_no = f > frame_no ? f : frame_no + 1u;
     }
     clock_track(ms);
+    if (spl_wait) { spl_wait = 0; pf_splash_start(ms); }
+    if (pf_splash_active()) {                           /* the intro: a key skips it; drawn at pf_frame_begin */
+        spl_ms = ms;
+        if (down | bdown) spl_key = 1;
+        pf_splash_leds(pf_leds, NBTN, WK);
+        pf_dirty_y0 = 0;
+        pf_dirty_y1 = PF_H - 1;
+        return 1;
+    }
 
     /* white keys: 1..8 the scenes (SAVE held: store), 9..16 the performance keys */
     for (i = 0; i < 16u; i++) {
@@ -668,16 +680,25 @@ int pf_app_frame(const pf_input_t *in, uint32_t ms)
 /* ------------------------------------------------------------------ drawing */
 void pf_frame_begin(void)
 {
-    int n = (int)(frame_no - rendered_frame);
+    int n;
+    spl_lat = 0;
+    if (pf_splash_active()) {
+        spl_lat = pf_splash_update(spl_ms, spl_key);
+        spl_key = 0;
+        if (spl_lat) { rendered_frame = frame_no; return; }
+        rendered_frame = frame_no - 1u;                 /* over: the synth goes on from here */
+    }
+    n = (int)(frame_no - rendered_frame);
     rendered_frame = frame_no;
     pf_synth_begin(&vs, n);
     vs.clear = 0;
 }
 
-int pf_frame_work(int rows) { return pf_synth_work(rows); }
+int pf_frame_work(int rows) { return spl_lat ? 1 : pf_synth_work(rows); }
 
 void pf_frame_show(void)
 {
+    if (spl_lat) { lat_hud = 0; return; }
     pf_synth_show();
     lat_hud = hud_shown;
     if (lat_hud) {                                      /* the overlay into the 1-bit canvas: name, value, a bar */
@@ -696,6 +717,7 @@ void pf_frame_show(void)
 void pf_render_rows(uint16_t *out, int y0, int n)
 {
     int y, x;
+    if (spl_lat) { pf_splash_rows(out, y0, n); return; }
     pf_synth_rows(out, y0, n, PF_W);
     if (!lat_hud || y0 + n <= HUD_Y) return;
     for (y = y0 < HUD_Y ? HUD_Y : y0; y < y0 + n; y++) {   /* the overlay: the picture dimmed to a quarter, text white */

@@ -1,10 +1,9 @@
 # Phosphor FM: every scene, the pages and knobs, the performance keys, the input, MIDI
-echo boot: name in the overlay
-wait 300
+echo boot: the intro (pf_splash.c), then the app
+wait 2600
 expect lit
-expect hud
 shot boot
-wait 3000
+wait 2200
 expect scene=1
 shot s1_bars
 mark
@@ -115,7 +114,7 @@ tap w1
 wait 1500
 expect other
 reboot
-wait 300
+wait 4800
 tap w3
 wait 1500
 expect knobs
@@ -133,7 +132,7 @@ down SAVE
 tap w2
 up SAVE
 reboot
-wait 300
+wait 4800
 tap w2
 wait 1500
 expect knobs
@@ -148,7 +147,7 @@ wait 300
 tap HOME
 up SAVE
 reboot
-wait 300
+wait 4800
 tap w3
 wait 1500
 expect other

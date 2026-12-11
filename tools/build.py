@@ -50,8 +50,8 @@ PRODUCT = "FM-1_970"                # package identity, MODEL_NUMBER as the upda
 VERSION = None
 DIAG = False                         # --diag: start-up stages drawn on the screen
 # the app's units: the synth and the audio analysis at -O2, everything else -Os
-APP_UNITS = ["pf_core.c", "pf_synth.c", "pl_gfx.c"]
-FAST_UNITS = {"pf_core.c", "pf_synth.c"}
+APP_UNITS = ["pf_core.c", "pf_splash.c", "pf_synth.c", "pl_gfx.c"]
+FAST_UNITS = {"pf_core.c", "pf_splash.c", "pf_synth.c"}
 HAL_DIRS = (FW / "bsp" / "chip", FW / "bsp" / "boards" / "fm1")
 HAL_INC = [f"-I{d.relative_to(SRC)}" for d in HAL_DIRS]
 

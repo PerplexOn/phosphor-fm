@@ -1,0 +1,30 @@
+# the intro: plays through, and a key skips it to the switch-off
+echo the tube comes on
+wait 120
+shot intro_0120
+wait 200
+shot intro_0320
+wait 500
+shot intro_0820
+wait 600
+shot intro_1420
+wait 900
+shot intro_2320
+wait 1000
+expect lit
+shot intro_3320
+wait 1000
+shot intro_4320
+wait 400
+echo after it: the app
+mark
+wait 200
+expect changes
+reboot
+wait 900
+echo a key at 0.9 s: switch-off (the key only skips), the app 0.7 s later
+tap w4
+wait 900
+tap w4
+wait 300
+expect scene=4

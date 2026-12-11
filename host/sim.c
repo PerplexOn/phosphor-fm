@@ -3,7 +3,7 @@
  * between them, the rows the frame changed redrawn into a 240 x 240 RGB565 screen), driven by a script, with a
  * made-up input (kick and hats) or silence, and writes screenshots (PPM).
  *   sim SCRIPT [OUTDIR]
- * Script lines:  dump NAME (the state message, NAME.bin) | drawevery N (a picture every N frames, as a slower FM-1) | mark | wait MS | down CTRL | up CTRL | tap CTRL [MS] | turn ENC CLICKS | pot 0..1023 | shot NAME |
+ * Script lines:  film NAME FRAMES (a picture every 16 ms) | dump NAME (the state message, NAME.bin) | drawevery N (a picture every N frames, as a slower FM-1) | mark | wait MS | down CTRL | up CTRL | tap CTRL [MS] | turn ENC CLICKS | pot 0..1023 | shot NAME |
  *                input off | input beat BPM | clock BPM (MIDI clock from the computer) | clock off | note N |
  *                cc N V | iface 0|1 (an interface answers ARP) | expect scene=N | expect changes | expect still |
  *                expect lit | expect dark | expect hud | expect nohud | echo TEXT |
@@ -210,6 +210,12 @@ int main(int argc, char **argv)
             else { in.enc[e] = (int16_t)(in.enc[e] + c); step_ms(20); }
         } else if (!strcmp(a, "pot")) in.master = (uint16_t)atoi(b);
         else if (!strcmp(a, "shot")) shot(b);
+        else if (!strcmp(a, "film")) {           /* film NAME FRAMES: a screenshot every 16 ms */
+            int nf = 0, f;
+            char nm[96];
+            sscanf(line, "%*s %*s %d", &nf);
+            for (f = 0; f < nf; f++) { step_ms(16); snprintf(nm, sizeof nm, "%s_%03d", b, f); shot(nm); }
+        }
         else if (!strcmp(a, "dump")) {              /* the synth state as the HD viewer receives it */
             static uint8_t m[PF_PACK_MAX];
             char path[256];

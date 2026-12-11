@@ -15,6 +15,13 @@ License: GPL-3.0-only.
 
 **Status:** 0.1, not yet tested on hardware.
 
+## Intro
+
+On power-on the tube comes on (dot, line, screen), its bezel is traced, a beam writes a Lissajous figure and the
+PHOSPHOR FM wordmark drops in, about 4.5 s; any key skips to the switch-off. `app/pf_splash.c`. The logo is
+`assets/hub-image.png` (240 px, for the hub) and `assets/logo-960.png`, drawn by `tools/logo.py` in the firmware's
+own caps font.
+
 ## Signal path
 
 ```
