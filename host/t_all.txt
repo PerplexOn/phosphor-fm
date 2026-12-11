@@ -63,24 +63,20 @@ shot dice1
 tap REC
 wait 2500
 shot dice2
-echo blackout and hold
+echo blackout
 down w16
 wait 200
 expect dark
 up w16
-down w12
-wait 1000
-shot punch
-up w12
-echo freeze: time stops (scene 3, no feedback)
+echo slam: a hit
 tap w3
-wait 2000
-down w10
-wait 200
+wait 1500
 mark
-wait 300
-expect still
-up w10
+down w9
+wait 60
+expect changes
+shot slam
+up w9
 echo the input moves the picture (REACT)
 input beat 120
 wait 3000

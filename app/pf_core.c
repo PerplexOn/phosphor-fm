@@ -148,9 +148,14 @@ static int scenes_save(void)
 static const char *save_text(int rc) { return rc == 0 ? "SAVED" : rc == 1 ? "NO FREE SECTOR" : "SAVE FAILED"; }
 
 /* ------------------------------------------------------------------ performance keys (white 9..16, held) */
-enum { K_INVERT, K_FREEZE, K_STROBE, K_PUNCH, K_DEGAUSS, K_HOLD, K_CLEAR, K_BLACK, NPERF };
-static const char *const PERF_NAME[NPERF] = {"INVERT", "FREEZE", "STROBE", "PUNCH", "DEGAUSS", "HOLD", "CLEAR",
+enum { K_SLAM, K_WARP, K_INVERT, K_SCRAMBLE, K_DEGAUSS, K_TEAR, K_STROBE, K_BLACK, NPERF };
+static const char *const PERF_NAME[NPERF] = {"SLAM", "WARP", "INVERT", "SCRAMBLE", "DEGAUSS", "TEAR", "STROBE",
                                              "BLACKOUT"};
+/* their envelopes: SLAM a hit that dies away, WARP a ramp while held, STROBE a flash, TEAR the current glitch;
+ * SCRAMBLE's ratios. All of them only bend the patch the engine gets (vs.p), so the HD viewer shows them too. */
+static float slam_e, warp_e, strobe_e, tear_ms, tear_tilt, tear_shx, tear_bend;
+static int scr_x = 3, scr_y = 2;
+static uint32_t beat_kicks, beat_qtr, beat_ms, perf_new, strobe_8th, strobe_free;
 
 /* ------------------------------------------------------------------ state */
 static int page, hud_on = 1, running = 1;
@@ -432,7 +437,7 @@ static void make_state(float dt)
     float t = dt * (0.25f + now_s.p[P_speed] * 1.5f) * clk;
     float hold, blk;
     int i;
-    if (!running || (perf & (1u << K_FREEZE))) t = 0.0f;
+    if (!running) t = 0.0f;
     tt += t;
     if (tt >= 16.0f * 16000.0f) tt -= 16.0f * 16000.0f;
     pl_memcpy(vs.p, now_s.p, sizeof vs.p);
@@ -457,15 +462,97 @@ static void make_state(float dt)
         }
     }
     /* the performance keys */
-    hold = (perf & (1u << K_HOLD)) ? 1.0f : 0.0f;
-    blk = (perf & (1u << K_BLACK)) || ((perf & (1u << K_STROBE)) && (frame_no & 4u)) || hold > 0.0f;
-    if (hold > 0.0f) vs.p[P_persist] = 1.0f;
-    if (perf & (1u << K_PUNCH)) vs.kick = 1.0f;
+    {
+        float e;
+        int beat = 0;
+        /* a beat: a kick from the input, else a quarter of the MIDI clock, else every 0.5 s */
+        if (kicks != beat_kicks) { beat_kicks = kicks; beat = 1; beat_ms = now_ms; }
+        else if (mclk_bpm > 0.0f) {
+            uint32_t q = mclk_ticks / 24u;
+            if (q != beat_qtr) { beat_qtr = q; beat = 1; }
+        } else if (now_ms - beat_ms > 1500u && (now_ms / 500u) != ((now_ms - (uint32_t)(dt * 1000.0f)) / 500u)) beat = 1;
+        /* SLAM: a hit on the press and on every beat while held; size, light and the feedback jump, then ~0.3 s */
+        if ((perf & (1u << K_SLAM)) && beat) slam_e = 1.0f;
+        slam_e *= pl_expf(-dt * 9.0f);
+        if (slam_e > 0.01f) {
+            e = slam_e;
+            vs.p[P_size] = pl_clampf(vs.p[P_size] * (1.0f + 0.4f * e), 0.2f, 1.3f);
+            vs.p[P_gain] = pl_clampf(vs.p[P_gain] + 0.45f * e, 0.0f, 1.0f);
+            vs.p[P_focus] = pl_clampf(vs.p[P_focus] + 0.35f * e, 0.0f, 1.0f);
+            vs.p[P_fbm] = pl_maxf(vs.p[P_fbm], 0.75f * e);
+            vs.p[P_fbz] = pl_clampf(vs.p[P_fbz] + 1.2f * e, -1.0f, 1.0f);
+            vs.kick = pl_maxf(vs.kick, e);
+            vs.p[P_react] = pl_maxf(vs.p[P_react], e);
+        }
+        /* WARP: feedback zoom and spin speed up while held (~2 s to full); let go and it snaps back */
+        if (perf & (1u << K_WARP)) warp_e = pl_minf(1.0f, warp_e + dt * 0.5f);
+        else warp_e = 0.0f;
+        if (warp_e > 0.0f) {
+            e = warp_e * (2.0f - warp_e);
+            vs.p[P_fbm] = pl_maxf(vs.p[P_fbm], 0.55f + 0.4f * e);
+            vs.p[P_fbz] = pl_clampf(vs.p[P_fbz] + (1.0f - vs.p[P_fbz]) * e, -1.0f, 1.0f);
+            vs.p[P_fbr] = pl_clampf(vs.p[P_fbr] + 0.8f * e * (vs.p[P_fbr] < 0.0f ? -1.0f : 1.0f), -1.0f, 1.0f);
+            vs.p[P_persist] = pl_maxf(vs.p[P_persist], 0.5f + 0.3f * e);
+        }
+        /* SCRAMBLE: new X/Y ratios on the press and on every beat (pairs that make closed figures) */
+        if (perf & (1u << K_SCRAMBLE)) {
+            static const uint8_t PAIR[12][2] = {{3, 2}, {5, 4}, {4, 3}, {5, 2}, {7, 4}, {5, 3}, {7, 5}, {8, 5},
+                                                {9, 7}, {7, 2}, {9, 4}, {6, 5}};
+            if (beat || (perf_new & (1u << K_SCRAMBLE))) {
+                int k = (int)(pl_rng_next(&rng) % 12u), sw = (int)(pl_rng_next(&rng) & 1u);
+                scr_x = PAIR[k][sw];
+                scr_y = PAIR[k][!sw];
+            }
+            vs.p[P_xr] = (float)scr_x;
+            vs.p[P_yr] = (float)scr_y;
+        }
+        /* TEAR: lost sync. A new glitch every 60-200 ms: the frame jumps sideways, tilts, bends; the yoke rings */
+        if (perf & (1u << K_TEAR)) {
+            tear_ms -= dt * 1000.0f;
+            if (tear_ms <= 0.0f) {
+                tear_ms = 60.0f + (float)(pl_rng_next(&rng) % 140u);
+                tear_tilt = ((float)(pl_rng_next(&rng) % 200u) - 100.0f) * 0.009f;
+                tear_shx = (pl_rng_next(&rng) & 1u) ? 1.0f : -1.0f;
+                tear_bend = 0.4f + (float)(pl_rng_next(&rng) % 100u) * 0.006f;
+            }
+            vs.p[P_yoke] = 1.0f;
+            vs.p[P_sag] = 1.0f;
+            vs.p[P_tilt] = pl_clampf(vs.p[P_tilt] + tear_tilt, -1.0f, 1.0f);
+            vs.p[P_disp] = pl_clampf(vs.p[P_disp] + tear_bend, 0.0f, 1.0f);
+            vs.p[P_fbm] = pl_maxf(vs.p[P_fbm], 0.85f);
+            vs.p[P_xf] = pl_clampf(vs.p[P_xf] + tear_bend * 0.8f, 0.0f, 1.0f);   /* the line wobbles sideways */
+            vs.p[P_size] = pl_clampf(vs.p[P_size] * (1.0f + 0.15f * tear_tilt), 0.2f, 1.3f);
+            vs.p[P_fbx] = tear_shx;
+            vs.p[P_fby] = tear_shx * -0.3f;
+            vs.p[P_xd] = pl_clampf(vs.p[P_xd] + tear_shx * 0.5f, -1.0f, 1.0f);
+            vs.dg = 0.5f;                                   /* the colours slip as the sync goes */
+        } else tear_ms = 0.0f;
+        /* STROBE: a glaring flash on every beat (eighths with a clock), the beam off between them */
+        {   /* (eighths of the clock; with neither clock nor kicks, every 0.25 s) */
+            int free_run = mclk_bpm <= 0.0f && now_ms - beat_ms > 1500u;
+            int tick = free_run ? (now_ms / 250u) != strobe_free : 0;
+            strobe_free = now_ms / 250u;
+            if ((perf & (1u << K_STROBE)) && ((beat && !free_run) || tick || (perf_new & (1u << K_STROBE)) ||
+                                              (mclk_bpm > 0.0f && (mclk_ticks / 12u) != strobe_8th))) strobe_e = 1.0f;
+        }
+        strobe_8th = mclk_ticks / 12u;
+        strobe_e *= pl_expf(-dt * 14.0f);
+        if (perf & (1u << K_STROBE)) {
+            vs.p[P_persist] = pl_minf(vs.p[P_persist], 0.2f);   /* short afterglow: dark gaps between flashes */
+            vs.p[P_gain] = pl_clampf(vs.p[P_gain] + 0.6f * strobe_e, 0.0f, 1.0f);
+            vs.p[P_focus] = pl_clampf(vs.p[P_focus] + 0.5f * strobe_e, 0.0f, 1.0f);
+            vs.p[P_size] = pl_clampf(vs.p[P_size] * (1.0f + 0.12f * strobe_e), 0.2f, 1.3f);
+        }
+    }
+    hold = (perf & (1u << K_STROBE)) && strobe_e < 0.2f ? 1.0f : 0.0f;
+    blk = (perf & (1u << K_BLACK)) || hold > 0.0f;
+    perf_new = 0;
     dg_s += dt;
-    vs.dg = dg_s < 3.0f ? 1.6f * pl_expf(-dg_s * 1.6f) : 0.0f;
+    if (!(perf & (1u << K_TEAR))) vs.dg = dg_s < 3.0f ? 1.6f * pl_expf(-dg_s * 1.6f) : 0.0f;
     vs.inv = (perf & (1u << K_INVERT)) != 0u;
+    if ((perf & (1u << K_STROBE)) && strobe_e > 0.6f) vs.inv = !vs.inv;   /* the flash: the whole glass lights up */
     vs.blk = (uint8_t)(blk ? 1 : 0);
-    vs.clr = (uint8_t)(first || (perf & (1u << K_CLEAR | 1u << K_BLACK)) != 0u);   /* (blackout: the screen dark at once) */
+    vs.clr = (uint8_t)(first || (perf & (1u << K_BLACK)) != 0u);   /* (blackout: the screen dark at once) */
     first = 0;
 }
 
@@ -568,6 +655,8 @@ int pf_app_frame(const pf_input_t *in, uint32_t ms)
                 if (!(perf & b)) {
                     hud_show(PERF_NAME[i - 8u], "", -1.0f);
                     if (i - 8u == K_DEGAUSS) dg_s = 0.0f;   /* the coil fires on the press */
+                    if (i - 8u == K_SLAM) slam_e = 1.0f;
+                    perf_new |= b;
                 }
                 perf |= b;
             } else perf &= ~b;

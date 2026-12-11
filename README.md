@@ -55,7 +55,7 @@ Oscillator shapes: SINE, TRIANGLE, SAW, SQUARE, AUDIO (the input's waveform: a r
 | White keys 1–8 | Scenes: LISSAJOUS, RUTT-ETRA, MANDALA, TUNNEL, HALFTONE, DEGAUSS, VORTEX, SCOPE (the knobs glide there) |
 | SAVE + white key 1–8 | Store the current patch into that scene, kept in flash over a power-off (shown as PATCH n) |
 | SAVE + HOME, twice within 3 s | All eight factory scenes back |
-| White keys 9–16 (held) | INVERT, FREEZE, STROBE, PUNCH, DEGAUSS, HOLD (the beam off, the afterglow stays), CLEAR, BLACKOUT |
+| White keys 9–16 (held) | SLAM, WARP, INVERT, SCRAMBLE, DEGAUSS, TEAR, STROBE, BLACKOUT (see below) |
 | REC | Dice: a random patch (busier patches get less gain, so they glow instead of burning out) |
 | PLAY | Run / hold the motion |
 | ARP | Input: COMPUTER ↔ INTERFACE |
@@ -127,4 +127,20 @@ The overlay stays out of the picture until a control is touched, and is drawn on
 - **Messages** (scenes, hold keys, saving) use one line at the bottom.
 - **Legend**: hold HOME.
 - GLO turns the overlay off (the legend still works).
+
+## Performance keys
+
+Held, white keys 9–16. A *beat* is a kick from the input, else a quarter note of the MIDI clock, else every 0.5 s.
+They only bend the patch the engine receives, so the HD viewer shows them as well.
+
+| Key | Effect |
+| --- | --- |
+| 9 SLAM | A hit: size, light, beam width and a feedback zoom jump, then die away in ~0.3 s; again on every beat while held |
+| 10 WARP | Feedback zoom and spin build up over ~2 s; let go and the picture snaps back |
+| 11 INVERT | The picture inverted |
+| 12 SCRAMBLE | New X/Y ratios on every beat: the figure re-knots in time |
+| 13 DEGAUSS | The degaussing coil: colours swim and settle |
+| 14 TEAR | Lost sync: every 60–200 ms the frame jumps sideways, tilts and bends, the yoke rings, colours slip |
+| 15 STROBE | A full-glass flash on every beat (eighths with a clock, else 4 a second), dark in between |
+| 16 BLACKOUT | Beam and glass dark; the glass is empty when you let go |
 
