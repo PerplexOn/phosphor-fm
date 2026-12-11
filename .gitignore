@@ -1,0 +1,5 @@
+build/
+host/sim
+host/mirror_test
+host/out/
+*.o

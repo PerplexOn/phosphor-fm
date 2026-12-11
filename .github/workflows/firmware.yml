@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Builds Phosphor FM for the FM-1 on every push: the installable build/phosphor.fwsc as a download.
+name: Firmware
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Host simulator tests
+        run: |
+          cd host && ./build.sh
+          ./sim t_all.txt out
+          cc -O2 -std=gnu99 -Wall -Wextra -Wshadow -Werror -I../app -o mirror_test mirror_test.c ../app/pf_synth.c -lm
+          mkdir -p viewer-data && ./mirror_test viewer-data
+      - uses: actions/upload-artifact@v5
+        with:
+          name: phosphor-fm-screenshots
+          path: |
+            host/out/*.ppm
+            host/viewer-data/*
+      - name: USB host driver tests
+        run: sh firmware/bsp/tests/run_usb_host_tests.sh
+      - name: JieLi toolchain and AC79 SDK (cached)
+        uses: actions/cache@v5
+        with:
+          path: ~/.jieli
+          key: jieli-${{ hashFiles('tools/get_toolchain.sh', 'tools/ci_fetch_sdk.sh') }}
+      - name: Fetch toolchain and SDK
+        run: |
+          sudo apt-get install -y -q libtinfo5 libncurses5 || true
+          [ -e ~/.jieli/toolchain ] || tools/get_toolchain.sh
+          tools/ci_fetch_sdk.sh ~/.jieli/ac79-sdk
+      - name: Build firmware
+        run: |
+          export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk
+          ./build.sh --diag             # phosphor-diag.fwsc: the start-up stages on the screen
+          ./build.sh                    # phosphor.fwsc
+          ls -la build
+      - uses: actions/upload-artifact@v5
+        with:
+          name: phosphor-fm-firmware
+          path: |
+            build/*.fwsc
+            build/*.bin
+          if-no-files-found: error

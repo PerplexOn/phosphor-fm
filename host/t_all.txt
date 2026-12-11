@@ -1,0 +1,102 @@
+# Phosphor FM: every scene, the pages and knobs, the performance keys, the input, MIDI
+echo boot: name in the overlay
+wait 300
+expect lit
+expect hud
+shot boot
+wait 3000
+expect scene=1
+shot s1_bars
+mark
+wait 200
+expect changes
+tap w2
+wait 3000
+expect scene=2
+shot s2_tunnel
+tap w3
+wait 3000
+shot s3_moire
+tap w4
+wait 3000
+shot s4_plasma
+tap w5
+wait 3000
+shot s5_kaleido
+tap w6
+wait 3000
+shot s6_bloom
+tap w7
+wait 3000
+shot s7_raster
+tap w8
+wait 3000
+shot s8_checker
+echo pages and knobs: OSC B rings, level up, mixer
+tap w1
+wait 1500
+tap b2
+turn K1 30
+tap FX
+down FX
+turn K1 40
+up FX
+turn PRESETS 1
+tap b4
+turn ALGO 2
+wait 300
+shot knobs_hud
+wait 2000
+shot knobs
+echo store into scene 8, recall 1, recall 8
+down SAVE
+tap w8
+up SAVE
+tap w1
+wait 1500
+tap w8
+wait 1500
+expect scene=8
+echo dice
+tap REC
+wait 2500
+shot dice1
+tap REC
+wait 2500
+shot dice2
+echo blackout and hold
+down w16
+wait 200
+expect dark
+up w16
+down w12
+wait 1000
+shot punch
+up w12
+echo freeze: time stops (feedback off in scene 3)
+tap w3
+wait 2000
+down w10
+wait 200
+mark
+wait 300
+expect still
+up w10
+echo the input moves the picture (REACT)
+input beat 120
+wait 3000
+shot beat
+input off
+echo MIDI: notes recall scenes, clock sets the tempo
+note 37
+expect scene=2
+clock 140
+wait 2000
+clock off
+cc 20 64
+wait 500
+echo slow FM-1: a picture every 3 frames still works
+drawevery 3
+tap w6
+wait 3000
+shot bloom_slow
