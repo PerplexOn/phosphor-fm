@@ -1,10 +1,12 @@
 # Phosphor FM
 
-An analog-style video synthesizer for the **M-VAVE FM-1**: three oscillators, a mixer, a colorizer and a video
-feedback loop, played with the FM-1's keys and knobs and moved by audio coming in over USB. The FM-1 renders the
-picture itself on its 240 × 240 screen (the LO-FI picture: 120 × 120, doubled) and streams its synth state to the
-**HD output** page, which renders the same signal path in WebGL at full resolution: an iPad on a USB-C hub with
-HDMI, or a Mac, becomes the video out.
+A beam synthesizer for the **M-VAVE FM-1**: the picture is drawn by a simulated electron beam on a glowing
+phosphor tube, like an oscilloscope, a vector monitor or a Rutt-Etra scan processor. Four oscillators steer the
+beam, the scan decides how it sweeps, a field bends and lights its lines, copies and feedback multiply it, and the
+tube gives the light its colour, its afterglow, its sag and its burn-in. It is played with the FM-1's keys and
+knobs and moved by audio coming in over USB. The FM-1 draws the beam itself on its 240 × 240 screen (120 × 120,
+doubled, with scanlines) and streams the beam engine's state to the **HD output** page, which draws the same beam
+in WebGL2 at full resolution: an iPad on a USB-C hub with HDMI, or a Mac, becomes the video out.
 
 Built on [Quantum FM](https://github.com/PerplexOn/quantum-fm), [Tapform FM](https://github.com/PerplexOn/tapform-fm)
 and [PlayLoop FM](https://github.com/PerplexOn/playloop-fm), and through them on
@@ -13,7 +15,7 @@ and [PlayLoop FM](https://github.com/PerplexOn/playloop-fm), and through them on
 [murmur](https://github.com/substatica/murmur-fm1) (substatica), which took it from JIANT FM (Juan Ignacio Antonucci).
 License: GPL-3.0-only.
 
-**Status:** 0.1, not yet tested on hardware.
+**Status:** 0.3, the beam engine; not yet tested on hardware.
 
 ## Intro
 
@@ -25,32 +27,36 @@ own caps font.
 ## Signal path
 
 ```
-space (symmetry, scale, warp)
-  -> OSC C  (its phase pushed by the last picture's brightness: the loop)
-  -> OSC B  (pushed by C) -> OSC A (pushed by B)
-  -> mixer (ADD, MULTIPLY, DIFFERENCE, MAX) -> contrast, posterize -> colorizer (cosine palette)
-  -> keyed over the feedback (the last picture zoomed, rotated, shifted, hue-turned, decaying)
+X, Y oscillators (shape, ratio, drift, FM from MOD)   Z oscillator: the beam's brightness (gate, duty)
+  -> scan: VECTOR (X and Y draw the figure), RASTER (lines, bent by the field), POLAR (a spiral of rings), GRID
+  -> field (LINES, RINGS, SPOKES, CHECKER): bends the lines (BEND) and lights them (LIGHT)
+  -> copies: symmetry, mirror, echoes (older, dimmer); space: tilt, turn X/Y, depth, size
+  -> yoke: the beam lags and rings behind the path; sag: a heavy picture shrinks it
+  -> phosphor: a flash, an afterglow (PERSIST), burn-in; fed back on itself (zoom, turn, shift) into tunnels
+  -> tube: P31 green, P7 blue flash and yellow afterglow, P4 white, P22 colour (misconvergence); the glass
 ```
 
-Oscillator shapes: SINE, TRIANGLE, SAW, SQUARE (WIDTH skews them / sets the pulse width).
-Geometry: LINES, RINGS, SPOKES, CHECKER.
+Every point of the path is the same time for the beam: where it is slow the line is bright, where it is fast it
+is a thread. Where the path crowds, a long afterglow or the feedback pile the light up, the engine gives each
+point less, and an auto exposure keeps the brightest tenth of the picture below white, so the details stay.
+Oscillator shapes: SINE, TRIANGLE, SAW, SQUARE, AUDIO (the input's waveform: a real oscilloscope).
 
 ## Controls
 
 | Control | Function |
 | --- | --- |
-| Black keys 1–6 | Page: OSC A, OSC B, OSC C, COLOUR, FEEDBACK, SPACE |
+| Black keys 1–8 | Page: OSC X, OSC Y, OSC Z, MOD, SCAN, SHAPE, FEEDBACK, TUBE |
 | OCT− / OCT+ | Previous / next page |
 | KNOB 1–4 | The page's first four parameters |
-| FX + KNOB 1–4 | The page's next four |
-| ALGORITHM | OSC: shape · COLOUR: mixer · FEEDBACK: mode (MAX, ADD, MIX) · SPACE: symmetry |
-| PRESETS | OSC: geometry · COLOUR: posterize |
-| SELECT | Rate (all motion, 0–4×; with MIDI clock relative to 120 BPM) |
-| White keys 1–8 | Scenes: BARS, TUNNEL, MOIRE, PLASMA, KALEIDO, BLOOM, RASTER, CHECKER (the knobs glide there) |
-| SAVE + white key 1–8 | Store the current picture into that scene, kept in flash over a power-off (shown as PATCH n) |
+| FX + KNOB 1–4 | The page's next four (SCAN, SHAPE, FEEDBACK, TUBE) |
+| ALGORITHM | OSC X/Y/Z, MOD: shape · SCAN: mode · SHAPE: mirror · TUBE: phosphor |
+| PRESETS | SCAN: field geometry |
+| SELECT | Speed (all motion; with MIDI clock relative to 120 BPM) |
+| White keys 1–8 | Scenes: LISSAJOUS, RUTT-ETRA, MANDALA, TUNNEL, HALFTONE, DEGAUSS, VORTEX, SCOPE (the knobs glide there) |
+| SAVE + white key 1–8 | Store the current patch into that scene, kept in flash over a power-off (shown as PATCH n) |
 | SAVE + HOME, twice within 3 s | All eight factory scenes back |
-| White keys 9–16 (held) | INVERT, FREEZE, STROBE, PUNCH, KALEIDO, HOLD (endless feedback), CLEAR, BLACKOUT |
-| REC | Dice: a random patch |
+| White keys 9–16 (held) | INVERT, FREEZE, STROBE, PUNCH, DEGAUSS, HOLD (the beam off, the afterglow stays), CLEAR, BLACKOUT |
+| REC | Dice: a random patch (busier patches get less gain, so they glow instead of burning out) |
 | PLAY | Run / hold the motion |
 | ARP | Input: COMPUTER ↔ INTERFACE |
 | GLO | Overlay on/off |
@@ -60,32 +66,38 @@ Geometry: LINES, RINGS, SPOKES, CHECKER.
 
 | Page | KNOB 1–4 | FX + KNOB 1–4 |
 | --- | --- | --- |
-| OSC A/B/C | FREQ, ANGLE, SPEED, MOD | LEVEL, SPIN, WIDTH |
-| COLOUR | HUE, SPREAD, SATURATION, CONTRAST | HUE DRIFT, BRIGHTNESS |
-| FEEDBACK | AMOUNT, ZOOM, ROTATE, KEY | SHIFT X, SHIFT Y, FB HUE |
-| SPACE | SCALE, WARP, WARP SPEED, SCANLINES | REACT |
+| OSC X / OSC Y | RATIO, DRIFT, FM, LEVEL | |
+| OSC Z | RATIO, DRIFT, DUTY, GATE | |
+| MOD | RATIO, DRIFT, DEPTH | |
+| SCAN | LINES, BEND, LIGHT, FREQ | SPEED, WARP |
+| SHAPE | SYMMETRY, ECHOES, ECHO TIME, SIZE | TILT, TURN X, TURN Y, DEPTH |
+| FEEDBACK | AMOUNT, ZOOM, TURN, SHIFT X | SHIFT Y |
+| TUBE | PERSIST, FOCUS, GAIN, YOKE | SAG, BURN, GLASS, REACT |
 
-**REACT** moves the picture with the input: the level pushes OSC A's modulation, the highs turn the hue, a kick
-punches the feedback zoom and the brightness.
+**REACT** moves the picture with the input: the level bends the field harder, the highs widen the beam and pull
+the P22 guns apart, a kick punches the size, the feedback zoom and the sag.
 
 ## MIDI (from the computer)
 
 - Clock: its tempo drives all motion (120 BPM = 1×).
 - Notes 36–43: scenes 1–8.
-- CC 20–60: every knob, in the order of the tables above (OSC A's seven, B's, C's, COLOUR's six, FEEDBACK's seven,
-  SPACE's five, RATE). CC 70–79: the choices (shapes A–C, geometries A–C, mixer, posterize, feedback mode,
-  symmetry).
+- CC 20–70: the 51 values of the patch, in the order of `PF_PARAMS` in `app/pf_synth.h` (X: shape, ratio, drift,
+  FM, level; Y the same; Z: shape, ratio, drift, duty, gate; MOD: shape, ratio, drift, depth; scan mode, lines,
+  bend, light, geometry, field freq, speed, warp; symmetry, mirror, echoes, echo time; tilt, turn X, turn Y, depth,
+  size; feedback amount, zoom, turn, shift X, shift Y; phosphor, persist, focus, gain, yoke, sag, burn, glass,
+  speed, react).
 
 ## HD output
 
 The output page is `viewer/index.html` in this repository (the same page is
 [fm1-mirror's `phosphor.html`](https://github.com/PerplexOn/fm1-mirror); its `index.html` switches there). Open it
-in Chrome/Edge or, on iPad, in the MIDIWeb Browser app. Buttons: FULL, SQUARE (the FM-1's square picture or the
-whole screen), CRT (scanlines), LO-FI (the FM-1's own 120-pixel picture, hard edges); on a Mac the keys F, S, C,
-L, H. Without an FM-1 it plays a demo. The build checks its decoder against the firmware's encoder
+in Chrome/Edge or, on iPad, in the MIDIWeb Browser app. Buttons: FULL, SQUARE (the FM-1's square tube or the
+whole screen), CRT (the FM-1's scanlines), LO-FI (the FM-1's own 120-pixel phosphor, hard edges); on a Mac the keys
+F, S, C, L, H. Without an FM-1 it plays the eight scenes in turn. The build checks its decoder against the firmware's encoder
 (`node viewer/test-params.mjs host/viewer-data`). The page says hello once a second; the FM-1 then
-sends its state every logical frame (62.5 a second, ~100 bytes: `F0 7D 'F' 'S' 32 …`, see `app/pf_synth.h`).
-The page's GLSL follows `app/pf_synth.c` line by line; change both together and raise `PF_PACK_VERSION`.
+sends the beam engine's state every logical frame (62.5 a second, ~190 bytes: `F0 7D 'F' 'S' 32 02 …`, see
+`app/pf_synth.h`). The page's beam engine follows `app/pf_synth.c` line by line; change both together and raise
+`PF_PACK_VERSION`. `viewer/beam.html` is the same engine with its own controls, for patching without an FM-1.
 Old pixel viewers still get the screen in pfkellogg's row format (slowly).
 
 ## Building
