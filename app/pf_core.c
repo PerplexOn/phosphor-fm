@@ -125,8 +125,16 @@ static const ov_t F8[] = {   /* CHECKER */
 static const ov_t *const FACTORY[NSCENE] = {F1, F2, F3, F4, F5, F6, F7, F8};
 static const char *const SCENE_NAME[NSCENE] = {"BARS", "TUNNEL", "MOIRE", "PLASMA", "KALEIDO", "BLOOM", "RASTER",
                                                "CHECKER"};
-static scene_t scenes[NSCENE];
+/* the eight scenes as one record: what plat_store keeps over a power-off */
+#define STORE_MAGIC 0x31534650u          /* "PFS1" */
+static struct {
+    uint32_t magic, len, sum;
+    uint8_t mine[NSCENE];                /* 1: a scene stored by hand (shown as PATCH n) */
+    scene_t sc[NSCENE];
+} rec;
+#define scenes rec.sc
 static int scene_cur;
+static uint32_t factory_ask;             /* SAVE + HOME once: asks; again within 3 s: the factory scenes back */
 
 static void scene_defaults(scene_t *s)
 {
@@ -135,6 +143,57 @@ static void scene_defaults(scene_t *s)
     for (i = 0; i < NPAR; i++) s->p[i] = PAR[i].def;
     s->p[OP(0, O_LEVEL)] = 1.0f;
 }
+
+static uint32_t rec_sum(void)            /* FNV-1a over everything after the sum */
+{
+    const uint8_t *b = (const uint8_t *)&rec.mine;
+    uint32_t h = 2166136261u, i, n = (uint32_t)sizeof rec - (uint32_t)((const uint8_t *)&rec.mine - (const uint8_t *)&rec);
+    for (i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u;
+    return h;
+}
+
+static void scene_factory(scene_t *s, int k);
+
+static const char *scene_name(int k)
+{
+    static char b[12];
+    if (!rec.mine[k]) return SCENE_NAME[k];
+    pl_memcpy(b, "PATCH ", 6);
+    b[6] = (char)('1' + k);
+    b[7] = 0;
+    return b;
+}
+
+/* the scenes from the flash (else the factory ones); a stored scene's values are checked, so a record of an
+ * older build can never put a knob out of its range */
+static void scenes_load(void)
+{
+    int i, k;
+    if (plat_load(&rec, sizeof rec) == 0 && rec.magic == STORE_MAGIC && rec.len == sizeof rec && rec.sum == rec_sum()) {
+        for (k = 0; k < NSCENE; k++) {
+            if (!rec.mine[k]) { scene_factory(&scenes[k], k); continue; }
+            for (i = 0; i < NPAR; i++) {
+                float v = scenes[k].p[i];
+                if (!(v >= PAR[i].lo && v <= PAR[i].hi)) scenes[k].p[i] = PAR[i].def;
+            }
+            for (i = 0; i < NDSC; i++) if (scenes[k].d[i] >= DSC_N[i]) scenes[k].d[i] = 0;
+        }
+        return;
+    }
+    pl_memset(&rec, 0, sizeof rec);
+    for (k = 0; k < NSCENE; k++) scene_factory(&scenes[k], k);
+}
+
+/* the record into the flash: 0 saved, 1 kept (a PlayLoop song lives in that sector), else failed */
+static int scenes_save(void)
+{
+    rec.magic = STORE_MAGIC;
+    rec.len = sizeof rec;
+    rec.sum = rec_sum();
+    return plat_store(&rec, sizeof rec);
+}
+
+static const char *save_text(int rc) { return rc == 0 ? "SAVED" : rc == 1 ? "NOT SAVED: PLAYLOOP SONG" : "SAVE FAILED"; }
 
 static void scene_factory(scene_t *s, int k)
 {
@@ -245,7 +304,7 @@ void pf_app_init(float sample_rate)
             PAR[OP(i, k)].page = (uint8_t)(PG_A + i);
         }
     for (i = 3 * NOP; i < NPAR; i++) PAR[i] = REST_PARS[i - 3 * NOP];
-    for (i = 0; i < NSCENE; i++) scene_factory(&scenes[i], i);
+    scenes_load();
     now_s = scenes[0];
     target = now_s;
     a_low = 1.0f - pl_expf(-PL_TWO_PI * 150.0f / sr);
@@ -344,7 +403,7 @@ static void recall(int k)
     pl_memcpy(now_s.d, target.d, sizeof now_s.d);       /* choices at once, knobs glide */
     gliding = 1;
     scene_cur = k;
-    hud_show(SCENE_NAME[k], "", -1.0f);
+    hud_show(scene_name(k), "", -1.0f);
 }
 
 static float rnd(float lo, float hi) { return lo + (hi - lo) * pl_rng_unit(&rng); }
@@ -445,7 +504,7 @@ static void make_state(float dt)
 
 const struct pf_vs *pf_app_state(uint32_t *frame)
 {
-    *frame = frame_no;
+    if (frame) *frame = frame_no;
     return &vs;
 }
 
@@ -490,9 +549,15 @@ int pf_app_frame(const pf_input_t *in, uint32_t ms)
         if (i < NSCENE) {
             if (!(down & bit)) continue;
             if (save) {
+                scene_t keep = scenes[i];
+                uint8_t was = rec.mine[i];
+                int rc;
                 scenes[i] = now_s;
-                scene_cur = (int)i;
-                hud_show("STORED", SCENE_NAME[i], -1.0f);
+                rec.mine[i] = 1;
+                rc = scenes_save();
+                if (rc) { scenes[i] = keep; rec.mine[i] = was; }   /* not in the flash: not stored at all */
+                else scene_cur = (int)i;
+                hud_show(save_text(rc), rc ? "" : scene_name((int)i), -1.0f);
             } else recall((int)i);
         } else {
             uint32_t b = 1u << (i - 8u);
@@ -513,7 +578,19 @@ int pf_app_frame(const pf_input_t *in, uint32_t ms)
     if (bdown & (1u << B_REC)) dice();
     if (bdown & (1u << B_GLO)) hud_on = !hud_on;
     if (bdown & (1u << B_ARP)) plat_input_select(st0 == 0);
-    if (bdown & (1u << B_HOME)) {
+    if ((bdown & (1u << B_HOME)) && save) {    /* SAVE + HOME twice: the factory scenes back (all eight) */
+        if (factory_ask && ms - factory_ask < 3000u) {
+            int rc;
+            pl_memset(&rec, 0, sizeof rec);
+            for (k = 0; k < NSCENE; k++) scene_factory(&scenes[k], (int)k);
+            rc = scenes_save();
+            factory_ask = 0;
+            hud_show(rc ? save_text(rc) : "FACTORY SCENES", "", -1.0f);
+        } else {
+            factory_ask = ms | 1u;
+            hud_show("FACTORY SCENES?", "SAVE+HOME AGAIN", -1.0f);
+        }
+    } else if (bdown & (1u << B_HOME)) {
         char b[24];
         int dm, ap;
         plat_stats(&dm, &ap);
@@ -593,8 +670,15 @@ void pf_frame_begin(void)
 {
     int n = (int)(frame_no - rendered_frame);
     rendered_frame = frame_no;
-    pf_synth_frame(&vs, n);
+    pf_synth_begin(&vs, n);
     vs.clear = 0;
+}
+
+int pf_frame_work(int rows) { return pf_synth_work(rows); }
+
+void pf_frame_show(void)
+{
+    pf_synth_show();
     lat_hud = hud_shown;
     if (lat_hud) {                                      /* the overlay into the 1-bit canvas: name, value, a bar */
         g_noclip();

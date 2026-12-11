@@ -40,7 +40,8 @@ Geometry: LINES, RINGS, SPOKES, CHECKER.
 | PRESETS | OSC: geometry · COLOUR: posterize |
 | SELECT | Rate (all motion, 0–4×; with MIDI clock relative to 120 BPM) |
 | White keys 1–8 | Scenes: BARS, TUNNEL, MOIRE, PLASMA, KALEIDO, BLOOM, RASTER, CHECKER (the knobs glide there) |
-| SAVE + white key 1–8 | Store the current picture into that scene (until power-off) |
+| SAVE + white key 1–8 | Store the current picture into that scene, kept in flash over a power-off (shown as PATCH n) |
+| SAVE + HOME, twice within 3 s | All eight factory scenes back |
 | White keys 9–16 (held) | INVERT, FREEZE, STROBE, PUNCH, KALEIDO, HOLD (endless feedback), CLEAR, BLACKOUT |
 | REC | Dice: a random patch |
 | PLAY | Run / hold the motion |
@@ -87,3 +88,10 @@ after the host tests. Locally: `host/build.sh` and `host/sim t_all.txt out` (scr
 `./build.sh` with `JIELI_TOOLCHAIN` and `AC79_SDK` set.
 
 Install with Felucca's `tools/fm1_install.py`: `python3 fm1_install.py phosphor.fwsc`.
+
+## Storage
+
+The eight scenes live in one record in flash sector 15 of the FM-1 firmware data area (0xF3000). PlayLoop FM keeps
+its songs in the same area; if its index lists a song in that sector, Phosphor FM writes nothing and shows
+NOT SAVED: PLAYLOOP SONG. A save stops the sound for about 50 ms (the flash erase).
+

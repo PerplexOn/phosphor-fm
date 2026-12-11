@@ -78,7 +78,12 @@ int pf_unpack(pf_vs_t *s, uint32_t *frame, const uint8_t *m, uint32_t n);   /* t
 /* ------------------------------------------------------------------ rendering on the FM-1 */
 void pf_synth_reset(void);                                 /* black feedback */
 /* the next internal picture from s, covering n logical frames (n >= 1: the feedback applied n times) */
-void pf_synth_frame(const pf_vs_t *s, int n);
+void pf_synth_frame(const pf_vs_t *s, int n);   /* begin + work(all) + show */
+/* the same in pieces: the main loop stays free while a picture is computed (the controls, the HD viewer's
+ * states at 62.5 a second). The shown picture is untouched until pf_synth_show. */
+void pf_synth_begin(const pf_vs_t *s, int n);
+int pf_synth_work(int rows);
+void pf_synth_show(void);
 /* n rows from y0 of the 240 x 240 screen (the internal picture doubled, scanlines, invert), RGB565 */
 void pf_synth_rows(uint16_t *out, int y0, int n, int w);
 

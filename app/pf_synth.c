@@ -116,27 +116,36 @@ static inline uint8_t u8(float v)        /* truncated: the feedback always falls
     return (uint8_t)(int32_t)v;
 }
 
-void pf_synth_frame(const pf_vs_t *s, int n)
-{
+/* the picture in work: its state and what follows from it once (pf_synth_begin), the next row to compute */
+static struct {
+    pf_vs_t s;
     osc_t o[PF_NOSC];
-    const uint8_t *old = pic[cur];
-    uint8_t *nw = pic[cur ^ 1];
-    float zoom, rc, rs, sx, sy, decay, keep, m[9], hc, hs, k3, sq;
-    int i, x, y, need_r, need_a;
+    float zoom, rc, rs, sx, sy, keep, m[9];
+    int need_r, need_a, y;
+} job;
+
+void pf_synth_begin(const pf_vs_t *src, int n)
+{
+    const pf_vs_t *s = &job.s;
+    osc_t *o = job.o;
+    float *m = job.m, decay, hc, hs, k3, sq;
+    int i;
+    job.s = *src;
+    job.y = 0;
     if (n < 1) n = 1;
     if (n > 16) n = 16;
     for (i = 0; i < PF_NOSC; i++) osc_setup(&o[i], s, i);
-    need_r = need_a = s->sym == SY_KALEIDO;
+    job.need_r = job.need_a = s->sym == SY_KALEIDO;
     for (i = 0; i < PF_NOSC; i++) {
-        if (o[i].geom == GE_RINGS) need_r = 1;
-        if (o[i].geom == GE_SPOKES) need_a = 1;
+        if (o[i].geom == GE_RINGS) job.need_r = 1;
+        if (o[i].geom == GE_SPOKES) job.need_a = 1;
     }
     /* the feedback over n frames: zoom^n, rotation and shift n times, the hue turned n times */
-    zoom = pl_powf(pl_clampf(s->fb_zoom, 0.5f, 2.0f), (float)n);
-    rc = cos01(-s->fb_rot * (float)n);
-    rs = sin01(-s->fb_rot * (float)n);
-    sx = s->fb_dx * (float)n;
-    sy = s->fb_dy * (float)n;
+    job.zoom = pl_powf(pl_clampf(s->fb_zoom, 0.5f, 2.0f), (float)n);
+    job.rc = cos01(-s->fb_rot * (float)n);
+    job.rs = sin01(-s->fb_rot * (float)n);
+    job.sx = s->fb_dx * (float)n;
+    job.sy = s->fb_dy * (float)n;
     decay = s->fbmode == FB_MIX ? 1.0f : pl_powf(pl_clampf(s->fb_amt, 0.0f, 1.0f), (float)n);
     hc = cos01(s->fb_hue * (float)n);
     hs = sin01(s->fb_hue * (float)n);
@@ -147,9 +156,21 @@ void pf_synth_frame(const pf_vs_t *s, int n)
     m[6] = k3 - sq; m[7] = k3 + sq; m[8] = hc + k3;
     for (i = 0; i < 9; i++) m[i] *= decay;
     /* MIX: how much of the old picture stays over n frames, where the key lets the new one in fully */
-    keep = pl_powf(pl_clampf(s->fb_amt, 0.0f, 1.0f), (float)n);
+    job.keep = pl_powf(pl_clampf(s->fb_amt, 0.0f, 1.0f), (float)n);
+}
 
-    for (y = 0; y < R; y++) {
+/* up to rows more rows of the picture in work (into the buffer not shown); 1 when it is all there */
+int pf_synth_work(int rows)
+{
+    const pf_vs_t *s = &job.s;
+    const osc_t *o = job.o;
+    const float *m = job.m, zoom = job.zoom, rc = job.rc, rs = job.rs, sx = job.sx, sy = job.sy, keep = job.keep;
+    const int need_r = job.need_r, need_a = job.need_a;
+    const uint8_t *old = pic[cur];
+    uint8_t *nw = pic[cur ^ 1];
+    int i, x, y, y_end = job.y + rows;
+    if (y_end > R) y_end = R;
+    for (y = job.y; y < y_end; y++) {
         float py0 = 1.0f - ((float)y + 0.5f) * (2.0f / (float)R);
         for (x = 0; x < R; x++) {
             float px0 = ((float)x + 0.5f) * (2.0f / (float)R) - 1.0f, px = px0, py = py0, r = 0.0f, a = 0.0f;
@@ -238,9 +259,23 @@ void pf_synth_frame(const pf_vs_t *s, int n)
             }
         }
     }
+    job.y = y_end;
+    return job.y >= R;
+}
+
+/* the computed picture becomes the one shown (and the next one's feedback source) */
+void pf_synth_show(void)
+{
     cur ^= 1;
-    scan_now = s->scan;
-    inv_now = s->invert;
+    scan_now = job.s.scan;
+    inv_now = job.s.invert;
+}
+
+void pf_synth_frame(const pf_vs_t *s, int n)
+{
+    pf_synth_begin(s, n);
+    (void)pf_synth_work(R);
+    pf_synth_show();
 }
 
 void pf_synth_rows(uint16_t *out, int y0, int n, int w)

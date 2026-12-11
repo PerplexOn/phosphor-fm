@@ -6,7 +6,9 @@
  * Script lines:  dump NAME (the state message, NAME.bin) | drawevery N (a picture every N frames, as a slower FM-1) | mark | wait MS | down CTRL | up CTRL | tap CTRL [MS] | turn ENC CLICKS | pot 0..1023 | shot NAME |
  *                input off | input beat BPM | clock BPM (MIDI clock from the computer) | clock off | note N |
  *                cc N V | iface 0|1 (an interface answers ARP) | expect scene=N | expect changes | expect still |
- *                expect lit | expect dark | expect hud | expect nohud | echo TEXT
+ *                expect lit | expect dark | expect hud | expect nohud | echo TEXT |
+ *                snap (the knobs now) | expect knobs (as at the snap) | expect other (not) | reboot (power off and
+ *                on: the stored scenes stay) | playloop 0|1 (a PlayLoop song in the scenes' sector)
  * CTRL: PLAY ARP GLO HOME FX SAVE REC OCT- OCT+ | w1..w16 (white keys) | b1..b11 (black keys)
  * ENC: SELECT ALGO PRESETS K1 K2 K3 K4 */
 #include <stdio.h>
@@ -44,6 +46,24 @@ void plat_uboot(void) { printf("[uboot requested]\n"); }
 void plat_input_select(int iface) { input_sel = iface; }
 int plat_input_state(void) { return !input_sel ? 0 : iface_ok ? 2 : 1; }
 void plat_stats(int *draw_ms, int *audio_pct) { *draw_ms = 0; *audio_pct = 0; }
+/* the flash: one record in RAM (survives "reboot"), "playloop 1" makes the sector a PlayLoop song's */
+static unsigned char sim_flash[0xF00];
+static int sim_flash_set, sim_playloop;
+static pf_vs_t snapped;
+int plat_load(void *dst, uint32_t n)
+{
+    if (!sim_flash_set || n > sizeof sim_flash) return -1;
+    memcpy(dst, sim_flash, n);
+    return 0;
+}
+int plat_store(const void *src, uint32_t n)
+{
+    if (n > sizeof sim_flash) return -1;
+    if (sim_playloop) return 1;
+    memcpy(sim_flash, src, n);
+    sim_flash_set = 1;
+    return 0;
+}
 
 /* the made-up input: a kick (a falling sine) on every beat, a hat (noise) on every off-beat eighth */
 static float beat_sample(void)
@@ -77,6 +97,8 @@ static void frame(void)
     if (pf_app_frame(&in, ms) && ++frames_seen % (uint32_t)draw_every == 0u) {
         clock_t c0 = clock();
         pf_frame_begin();
+        while (!pf_frame_work(4)) {}
+        pf_frame_show();
         pf_render_rows(&screen[pf_dirty_y0 * PF_W], pf_dirty_y0, pf_dirty_y1 - pf_dirty_y0 + 1);
         render_s += (double)(clock() - c0) / CLOCKS_PER_SEC;
         frames_drawn++;
@@ -210,6 +232,9 @@ int main(int argc, char **argv)
             pf_midi(0xB0, (uint8_t)atoi(b), (uint8_t)v);
             step_ms(20);
         } else if (!strcmp(a, "iface")) iface_ok = atoi(b);
+        else if (!strcmp(a, "snap")) snapped = *(const pf_vs_t *)pf_app_state(NULL);
+        else if (!strcmp(a, "reboot")) { pf_app_init((float)SR); step_ms(20); }
+        else if (!strcmp(a, "playloop")) sim_playloop = atoi(b);
         else if (!strcmp(a, "expect")) {
             int ok = 1;
             if (!strncmp(b, "scene=", 6)) ok = pf_app_scene() == atoi(b + 6) - 1;
@@ -220,6 +245,16 @@ int main(int argc, char **argv)
             else if (!strcmp(b, "dark")) ok = lit_pixels(0, 199) == 0;
             else if (!strcmp(b, "hud")) ok = screen[(PF_H - 20) * PF_W + 8] == 0xFFFFu || lit_pixels(206, 239) > 0;
             else if (!strcmp(b, "nohud")) ok = 1;
+            else if (!strcmp(b, "knobs") || !strcmp(b, "other")) {   /* the knob-set part of the state (no phases) */
+                const pf_vs_t *s = (const pf_vs_t *)pf_app_state(NULL);
+                int i, same = s->mix == snapped.mix && s->fbmode == snapped.fbmode && s->sym == snapped.sym &&
+                              fabsf(s->contrast - snapped.contrast) < 1e-3f && fabsf(s->spread - snapped.spread) < 1e-3f;
+                for (i = 0; i < PF_NOSC; i++)
+                    same = same && s->shape[i] == snapped.shape[i] && s->geom[i] == snapped.geom[i] &&
+                           fabsf(s->freq[i] - snapped.freq[i]) < 1e-3f && fabsf(s->level[i] - snapped.level[i]) < 1e-3f &&
+                           fabsf(s->width[i] - snapped.width[i]) < 1e-3f && fabsf(s->mod[i] - snapped.mod[i]) < 1e-3f;
+                ok = !strcmp(b, "knobs") ? same : !same;
+            }
             else ok = 0;
             if (!ok) { printf("line %d: expect %s FAILED (scene %d)\n", lineno, b, pf_app_scene() + 1); fails++; }
         } else if (!strcmp(a, "echo")) printf("%s", line + 5);

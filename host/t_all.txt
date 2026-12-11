@@ -100,3 +100,56 @@ drawevery 3
 tap w6
 wait 3000
 shot bloom_slow
+drawevery 1
+echo save: a scene stored by hand survives a power-off
+tap w1
+wait 800
+tap REC
+wait 1500
+snap
+down SAVE
+tap w3
+up SAVE
+wait 300
+tap w1
+wait 1500
+expect other
+reboot
+wait 300
+tap w3
+wait 1500
+expect knobs
+expect scene=3
+echo save: a PlayLoop song in the sector: nothing is written
+playloop 1
+tap w2
+wait 1500
+snap
+tap w5
+wait 1500
+turn K1 20
+wait 300
+down SAVE
+tap w2
+up SAVE
+reboot
+wait 300
+tap w2
+wait 1500
+expect knobs
+playloop 0
+echo save: SAVE + HOME twice brings the factory scenes back
+tap w3
+wait 1500
+snap
+down SAVE
+tap HOME
+wait 300
+tap HOME
+up SAVE
+reboot
+wait 300
+tap w3
+wait 1500
+expect other
+shot saved

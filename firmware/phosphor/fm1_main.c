@@ -133,7 +133,11 @@ static uint8_t sb;                           /* the strip to render into next */
 static int16_t pend_y0, pend_y1 = GH - 1;    /* rows still to draw (y0 > y1: none); the first picture: all */
 static int16_t r_y = -1, r_y1;               /* the picture being drawn: next row, last row (r_y < 0: none) */
 static uint32_t frames_out;
-static uint32_t pic_t0, pic_ms;              /* the picture being drawn: its start; the last whole one's time */
+static uint32_t pic_t0, pic_ms;
+static uint8_t job;                          /* the next picture: 0 none, 1 being computed, 2 waiting for the screen */
+static int16_t job_y0, job_y1;
+static uint32_t job_t0;
+#define JOB_ROWS 4                           /* synth rows (of 120) per main-loop round */              /* the picture being drawn: its start; the last whole one's time */
 
 static void lcd_sync(void)
 {
@@ -499,6 +503,88 @@ static void host_service(uint32_t m)
 }
 
 /* ------------------------------------------------------------ platform services */
+/* the scenes record: one 4 KiB sector of the firmware data area (felucca-bsp FL_XDATA1), sector 15 in the
+ * FM-1 firmwares' common count (0..3 at 0x93000, 4.. from 0xE8000; Marbles FM 16, FM-OS 17..23). PlayLoop FM keeps
+ * its songs in the same sectors and lists them in an index in sectors 0/1: a sector a song is listed in is never
+ * erased (FM-OS's rule). The record stays below 0xF00 (the update loader's look at each sector). */
+#define STORE_SECTOR 15
+#define STORE_OFF (0xE8000u + (STORE_SECTOR - 4) * 4096u)
+#define PLX_MAGIC 0x58494C50u                /* "PLIX" */
+#define PLX_SLOTS 17
+#define PLX_SLOT 12                          /* nsec, sec[3], len16, bpm, pats, crc32 */
+#define PLX_LEN (8 + PLX_SLOTS * PLX_SLOT + 4)
+
+static uint32_t plx_crc32(const uint8_t *b, uint32_t n)
+{
+    static const uint32_t T[16] = {
+        0x00000000u, 0x1DB71064u, 0x3B6E20C8u, 0x26D930ACu, 0x76DC4190u, 0x6B6B51F4u, 0x4DB26158u, 0x5005713Cu,
+        0xEDB88320u, 0xF00F9344u, 0xD6D6A3E8u, 0xCB61B38Cu, 0x9B64C2B0u, 0x86D3D2D4u, 0xA00AE278u, 0xBDBDF21Cu};
+    uint32_t c = 0xFFFFFFFFu;
+    while (n--) {
+        c ^= *b++;
+        c = (c >> 4) ^ T[c & 15u];
+        c = (c >> 4) ^ T[c & 15u];
+    }
+    return ~c;
+}
+static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+static int store_read(uint32_t off, void *dst, uint32_t n)
+{
+    uint8_t *d = (uint8_t *)dst;
+    while (n) {                              /* 256-byte IRQ-off windows: the audio keeps up */
+        uint32_t k = n > 256u ? 256u : n, f = irq_save();
+        int rc = FL_FAR(fl_read_ram)(off, d, k);
+        irq_restore(f);
+        if (rc) return rc;
+        off += k; d += k; n -= k;
+    }
+    return 0;
+}
+
+static int playloop_owns(int sector)         /* the newest valid PlayLoop index lists a song in this sector */
+{
+    static uint8_t r[16 + PLX_LEN];
+    uint32_t used = 0, best = 0;
+    int sec, k, found = 0;
+    for (sec = 0; sec < 2; sec++)
+        for (k = 0; k < 16; k++) {
+            uint32_t seq, s, i;
+            if (store_read(0x93000u + (uint32_t)sec * 4096u + (uint32_t)k * 256u, r, sizeof r)) break;
+            if (rd32(r) != PLX_MAGIC || rd32(r + 8) != PLX_LEN || rd32(r + 12) != plx_crc32(r + 16, PLX_LEN)) continue;
+            seq = rd32(r + 4);
+            if (found && (int32_t)(seq - best) <= 0) continue;
+            found = 1;
+            best = seq;
+            used = 0;
+            for (s = 0; s < PLX_SLOTS; s++) {
+                const uint8_t *e = r + 16 + 8 + s * PLX_SLOT;
+                for (i = 0; i < e[0] && i < 3u; i++) if (e[1 + i] < 32u) used |= 1u << e[1 + i];
+            }
+        }
+    return (int)((used >> sector) & 1u);
+}
+
+int plat_load(void *dst, uint32_t n)
+{
+    if (!flash_ok || n > 0xF00u) return -1;
+    return store_read(STORE_OFF, dst, n);
+}
+
+int plat_store(const void *src, uint32_t n)
+{
+    static uint8_t buf[0xF00] __attribute__((aligned(4)));   /* the source of a program must be in RAM */
+    uint32_t took, i;
+    int rc;
+    if (!flash_ok || n > sizeof buf || !FL_XDATA_OK(STORE_OFF, 4096u)) return -1;
+    if (playloop_owns(STORE_SECTOR)) return 1;
+    for (i = 0; i < n; i++) buf[i] = ((const uint8_t *)src)[i];
+    audio_silence();                         /* the erase stops everything for ~20-50 ms: silence, not a buzz */
+    rc = fl_erase4k(STORE_OFF, &took);
+    if (!rc) rc = fl_write(STORE_OFF, buf, n);
+    return rc ? -1 : 0;
+}
+
 const char *plat_version(void) { return "PHOSPHOR FM " PF_VERSION; }
 
 void plat_uboot(void)
@@ -636,16 +722,27 @@ static void pf_fm1_main(void)
             }
             leds_out();
         }
-        if (r_y < 0 && pend_y0 <= pend_y1) {     /* a new picture: latched, then drawn strip by strip */
+        /* the next picture is computed a few rows at a time, while the last one goes out to the screen: the
+         * controls above (and the HD viewer's states) keep their 62.5 a second however long a picture takes */
+        if (job == 0 && pend_y0 <= pend_y1) {   /* start one */
             pf_frame_begin();
-            pic_t0 = pend_y0 == 0 ? fm1_ms | 1u : 0u;
-            r_y = pend_y0;
-            r_y1 = pend_y1;
+            job_t0 = fm1_ms | 1u;
+            job = 1;
+            job_y0 = pend_y0;
+            job_y1 = pend_y1;
             pend_y0 = GH;
             pend_y1 = -1;
         }
+        if (job == 1 && pf_frame_work(JOB_ROWS)) job = 2;
+        if (job == 2 && r_y < 0) {               /* computed, and the screen is free: show it */
+            pf_frame_show();
+            pic_t0 = job_y0 == 0 ? job_t0 : 0u;
+            r_y = job_y0;
+            r_y1 = job_y1;
+            job = 0;
+        }
         if (r_y >= 0) scr_strip();
-        else mir_pump(m);
+        else if (job != 1) mir_pump(m);
     }
 }
 

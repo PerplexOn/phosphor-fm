@@ -6,8 +6,10 @@
  *     pf_app_frame(&input, ms)          main loop, ~60 times a second: reads the controls, moves the synth one logical
  *                                       frame on, sets pf_leds[]; returns 1 (the picture always moves; the
  *                                       whole screen: pf_dirty_y0..y1)
- *     pf_frame_begin()                  main loop: computes the next picture (all the logical frames since the
- *                                       last one), for a new screen (no tearing)
+ *     pf_frame_begin()                  main loop: starts the next picture (all the logical frames since the
+ *                                       last one); pf_frame_work(rows) computes it a few rows at a time (1: done),
+ *                                       pf_frame_show() makes it the one pf_render_rows draws (after the last
+ *                                       one is on the screen: no tearing)
  *     pf_render_rows(out, y0, n)        main loop: n rows from y0 of that picture, RGB565, GW pixels a row
  *     pf_app_state(&frame)              the newest synth state and its logical frame number (the HD viewer)
  *     pf_app_audio(left, right, n)      audio interrupt: the input (computer or interface) in, -1..1; what the
@@ -19,7 +21,10 @@
  *     plat_uboot()                      the update mode
  *     plat_input_select(iface)          0 the computer's audio (USB device), 1 an audio interface (USB host)
  *     plat_input_state()                0 computer, 1 looking for an interface, 2 an interface streams
- *     plat_stats(&draw_ms, &audio_pct)  the last whole picture's drawing time, the audio interrupt's peak load */
+ *     plat_stats(&draw_ms, &audio_pct)  the last whole picture's drawing time, the audio interrupt's peak load
+ *     plat_load(dst, n)                 the stored scenes record (raw bytes; the app checks them): 0, else none
+ *     plat_store(src, n)                keeps it over a power-off: 0 saved, 1 kept (a PlayLoop song in that
+ *                                       sector: nothing written), else failed. Stops the sound ~50 ms */
 #ifndef PF_APP_H
 #define PF_APP_H
 #include <stdint.h>
@@ -55,6 +60,8 @@ extern int pf_dirty_y0, pf_dirty_y1;     /* the rows pf_app_frame changed (inclu
 void pf_app_init(float sample_rate);
 int pf_app_frame(const pf_input_t *in, uint32_t ms);
 void pf_frame_begin(void);
+int pf_frame_work(int rows);
+void pf_frame_show(void);
 void pf_render_rows(uint16_t *out, int y0, int n);
 void pf_app_audio(float *left, float *right, int n);
 void pf_midi(uint8_t status, uint8_t d1, uint8_t d2);
@@ -66,5 +73,7 @@ void plat_uboot(void);
 void plat_input_select(int iface);
 int plat_input_state(void);
 void plat_stats(int *draw_ms, int *audio_pct);
+int plat_load(void *dst, uint32_t n);
+int plat_store(const void *src, uint32_t n);
 
 #endif
