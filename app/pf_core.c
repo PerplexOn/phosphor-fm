@@ -76,7 +76,7 @@ static const ov_t *const FACTORY[NSCENE] = {F1, F2, F3, F4, F5, F6, F7, F8};
 static const char *const SCENE_NAME[NSCENE] = {"LISSAJOUS", "RUTT-ETRA", "MANDALA", "TUNNEL", "HALFTONE", "DEGAUSS",
                                                "VORTEX", "SCOPE"};
 /* the eight scenes as one record: what plat_store keeps over a power-off (PFS2: the beam engine's patch) */
-#define STORE_MAGIC 0x32534650u          /* "PFS2" */
+#define STORE_MAGIC PF_STORE_MAGIC
 static struct {
     uint32_t magic, len, sum;
     uint8_t mine[NSCENE];                /* 1: a scene stored by hand (shown as PATCH n) */
@@ -145,7 +145,7 @@ static int scenes_save(void)
     return plat_store(&rec, sizeof rec);
 }
 
-static const char *save_text(int rc) { return rc == 0 ? "SAVED" : rc == 1 ? "NOT SAVED: PLAYLOOP SONG" : "SAVE FAILED"; }
+static const char *save_text(int rc) { return rc == 0 ? "SAVED" : rc == 1 ? "NO FREE SECTOR" : "SAVE FAILED"; }
 
 /* ------------------------------------------------------------------ performance keys (white 9..16, held) */
 enum { K_INVERT, K_FREEZE, K_STROBE, K_PUNCH, K_DEGAUSS, K_HOLD, K_CLEAR, K_BLACK, NPERF };

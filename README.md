@@ -15,7 +15,7 @@ and [PlayLoop FM](https://github.com/PerplexOn/playloop-fm), and through them on
 [murmur](https://github.com/substatica/murmur-fm1) (substatica), which took it from JIANT FM (Juan Ignacio Antonucci).
 License: GPL-3.0-only.
 
-**Status:** 0.3, the beam engine; not yet tested on hardware.
+**Status:** 0.3.1, the beam engine; not yet tested on hardware.
 
 ## Intro
 
@@ -110,7 +110,7 @@ Install with Felucca's `tools/fm1_install.py`: `python3 fm1_install.py phosphor.
 
 ## Storage
 
-The eight scenes live in one record in flash sector 15 of the FM-1 firmware data area (0xF3000). PlayLoop FM keeps
-its songs in the same area; if its index lists a song in that sector, Phosphor FM writes nothing and shows
-NOT SAVED: PLAYLOOP SONG. A save stops the sound for about 50 ms (the flash erase).
+The eight scenes live in one record in flash sector 15 of the FM-1 firmware data area (0xF3000); if a PlayLoop song is listed there, the next free sector down (14 … 8) is used. PlayLoop FM keeps
+its songs in the same area and lists them in an index; Phosphor FM never touches a sector a song is listed in. If
+all eight (15 … 8) are taken it writes nothing and shows NO FREE SECTOR. A save stops the sound for about 50 ms (the flash erase).
 

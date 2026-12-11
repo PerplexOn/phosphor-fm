@@ -119,8 +119,26 @@ tap w3
 wait 1500
 expect knobs
 expect scene=3
-echo save: a PlayLoop song in the sector: nothing is written
+echo save: a PlayLoop song in sector 15: the record moves to the next free sector
 playloop 1
+tap w4
+wait 1500
+snap
+tap w5
+wait 1500
+turn K1 20
+wait 300
+down SAVE
+tap w4
+up SAVE
+reboot
+wait 4800
+tap w4
+wait 1500
+expect other
+playloop 0
+echo save: every sector taken by songs: nothing is written
+playloop 8
 tap w2
 wait 1500
 snap

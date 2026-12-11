@@ -30,7 +30,7 @@
 #include <stdint.h>
 
 #ifndef PF_VERSION
-#define PF_VERSION "0.3.0"
+#define PF_VERSION "0.3.1"
 #endif
 
 /* logical buttons (the FM-1's printed labels) */
@@ -73,6 +73,7 @@ void plat_uboot(void);
 void plat_input_select(int iface);
 int plat_input_state(void);
 void plat_stats(int *draw_ms, int *audio_pct);
+#define PF_STORE_MAGIC 0x32534650u        /* "PFS2": the scenes record's first word (the platform looks for it) */
 int plat_load(void *dst, uint32_t n);
 int plat_store(const void *src, uint32_t n);
 

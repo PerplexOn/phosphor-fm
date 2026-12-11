@@ -46,7 +46,7 @@ void plat_uboot(void) { printf("[uboot requested]\n"); }
 void plat_input_select(int iface) { input_sel = iface; }
 int plat_input_state(void) { return !input_sel ? 0 : iface_ok ? 2 : 1; }
 void plat_stats(int *draw_ms, int *audio_pct) { *draw_ms = 0; *audio_pct = 0; }
-/* the flash: one record in RAM (survives "reboot"), "playloop 1" makes the sector a PlayLoop song's */
+/* the flash: one record in RAM (survives "reboot"), "playloop N" makes the top N sectors (15, 14, ...) PlayLoop songs' */
 static unsigned char sim_flash[0xF00];
 static int sim_flash_set, sim_playloop;
 static pf_vs_t snapped;
@@ -59,7 +59,7 @@ int plat_load(void *dst, uint32_t n)
 int plat_store(const void *src, uint32_t n)
 {
     if (n > sizeof sim_flash) return -1;
-    if (sim_playloop) return 1;
+    if (sim_playloop >= 8) return 1;   /* all eight candidate sectors taken; fewer: the record moves down */
     memcpy(sim_flash, src, n);
     sim_flash_set = 1;
     return 0;

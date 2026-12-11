@@ -503,12 +503,13 @@ static void host_service(uint32_t m)
 }
 
 /* ------------------------------------------------------------ platform services */
-/* the scenes record: one 4 KiB sector of the firmware data area (felucca-bsp FL_XDATA1), sector 15 in the
+/* the scenes record: one 4 KiB sector of the firmware data area (felucca-bsp FL_XDATA1), sector 15 (or the next free one down to 8) in the
  * FM-1 firmwares' common count (0..3 at 0x93000, 4.. from 0xE8000; Marbles FM 16, FM-OS 17..23). PlayLoop FM keeps
  * its songs in the same sectors and lists them in an index in sectors 0/1: a sector a song is listed in is never
  * erased (FM-OS's rule). The record stays below 0xF00 (the update loader's look at each sector). */
-#define STORE_SECTOR 15
-#define STORE_OFF (0xE8000u + (STORE_SECTOR - 4) * 4096u)
+#define STORE_FIRST 15                       /* the first choice; if a PlayLoop song lists it, the next one down (to 8) */
+#define STORE_LAST 8
+#define SECTOR_OFF(s) (0xE8000u + ((s) - 4) * 4096u)
 #define PLX_MAGIC 0x58494C50u                /* "PLIX" */
 #define PLX_SLOTS 17
 #define PLX_SLOT 12                          /* nsec, sec[3], len16, bpm, pats, crc32 */
@@ -565,23 +566,32 @@ static int playloop_owns(int sector)         /* the newest valid PlayLoop index 
     return (int)((used >> sector) & 1u);
 }
 
-int plat_load(void *dst, uint32_t n)
+int plat_load(void *dst, uint32_t n)         /* the first sector (15, 14, ...) that holds our record */
 {
+    int sec;
     if (!flash_ok || n > 0xF00u) return -1;
-    return store_read(STORE_OFF, dst, n);
+    for (sec = STORE_FIRST; sec >= STORE_LAST; sec--) {
+        uint32_t magic;
+        if (store_read(SECTOR_OFF(sec), &magic, 4u) || magic != PF_STORE_MAGIC) continue;
+        return store_read(SECTOR_OFF(sec), dst, n);
+    }
+    return -1;
 }
 
-int plat_store(const void *src, uint32_t n)
+int plat_store(const void *src, uint32_t n)  /* the first sector no PlayLoop song lists; 1: none free */
 {
     static uint8_t buf[0xF00] __attribute__((aligned(4)));   /* the source of a program must be in RAM */
-    uint32_t took, i;
-    int rc;
-    if (!flash_ok || n > sizeof buf || !FL_XDATA_OK(STORE_OFF, 4096u)) return -1;
-    if (playloop_owns(STORE_SECTOR)) return 1;
+    uint32_t took, i, off;
+    int rc, sec;
+    if (!flash_ok || n > sizeof buf) return -1;
+    for (sec = STORE_FIRST; sec >= STORE_LAST; sec--) if (!playloop_owns(sec)) break;
+    if (sec < STORE_LAST) return 1;
+    off = SECTOR_OFF(sec);
+    if (!FL_XDATA_OK(off, 4096u)) return -1;
     for (i = 0; i < n; i++) buf[i] = ((const uint8_t *)src)[i];
     audio_silence();                         /* the erase stops everything for ~20-50 ms: silence, not a buzz */
-    rc = fl_erase4k(STORE_OFF, &took);
-    if (!rc) rc = fl_write(STORE_OFF, buf, n);
+    rc = fl_erase4k(off, &took);
+    if (!rc) rc = fl_write(off, buf, n);
     return rc ? -1 : 0;
 }
 
