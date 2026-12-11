@@ -25,7 +25,7 @@ static struct {                          /* (also the intro's scratch: pf_synth_
     uint16_t fast[R * R], slow[2][R * R], burn[R * R];
     float tgt[NPATH * 3];
 } M PL_POOL;
-static uint16_t glow[G2 * G2], gtmp[G2 * G2];
+static uint16_t glow[G2 * G2] PL_POOL, gtmp[G2 * G2] PL_POOL;
 static uint16_t pic[2][R * R] PL_POOL;
 static int cur, sl;                      /* pic[cur]: shown; M.slow[sl]: the afterglow now */
 static uint8_t inv_now, blk_now;
@@ -106,7 +106,7 @@ static float field(float x, float y, float t)
 
 /* ------------------------------------------------------------------ the path */
 static int npath;
-static uint16_t exc[40 * 40];
+static uint16_t exc[40 * 40] PL_POOL;
 static float exK = 1.0f;
 
 typedef struct { float ca, sa, cb, sb, per, sz, rc, rs; int mirror; float bright; } copy_t;
@@ -417,8 +417,8 @@ static void glow_make(void)
 static float aeK = 1.0f;
 static uint16_t aeHist[32];
 static int glass_for = -1;
-static uint16_t gsrc[R * R];             /* the glass: which phosphor pixel each picture pixel shows */
-static uint8_t gmask[R * R];             /* its edge mask and vignette, 0..255 */
+static uint16_t gsrc[R * R] PL_POOL;             /* the glass: which phosphor pixel each picture pixel shows */
+static uint8_t gmask[R * R] PL_POOL;             /* its edge mask and vignette, 0..255 */
 
 static void glass_map(void)
 {
