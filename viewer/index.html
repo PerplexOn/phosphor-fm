@@ -303,7 +303,7 @@ function blend(a, b, t) {
             const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: "avc", width: w, height: h, frameRate: 60 }, fastStart: "in-memory", firstTimestampBehavior: "offset" });
             const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => { this.fail("The encoder stopped: " + e.message); } });
             enc.configure(cfg);
-            Object.assign(this, { kind: "webcodecs", enc, muxer, w, h, n: 0, lastKey: -1e9, lastTs: -1, f0: undefined, ext: "mp4" });
+            Object.assign(this, { kind: "webcodecs", enc, muxer, w, h, cw: cv.width, ch: cv.height, n: 0, lastKey: -1e9, lastTs: -1, f0: undefined, ext: "mp4" });
           }
         }
         if (!this.kind) {
@@ -324,7 +324,7 @@ function blend(a, b, t) {
     },
     frame(now) {                                   // after each picture: one frame (skipped when the encoder lags)
       if (this.kind !== "webcodecs" || this.enc.state !== "configured" || this.enc.encodeQueueSize > 3) return;
-      if (cv.width !== this.w || cv.height !== this.h) return;   // (the window changed size: keep the recording's size)
+      if (cv.width !== this.cw || cv.height !== this.ch) return;   // (the window changed size: keep the recording's size)
       if (this.f0 === undefined) this.f0 = now;      // (rAF's clock: times from the first frame on)
       const ts = Math.max(0, Math.round((now - this.f0) * 1000));
       if (ts <= this.lastTs) return;
@@ -332,7 +332,7 @@ function blend(a, b, t) {
       this.lastTs = ts;
       const key = now - this.lastKey > 2000;
       if (key) this.lastKey = now;
-      const f = new VideoFrame(cv, { timestamp: ts, duration: dur });
+      const f = new VideoFrame(cv, { timestamp: ts, duration: dur, visibleRect: { x: 0, y: 0, width: this.w, height: this.h } });
       this.enc.encode(f, { keyFrame: key });
       f.close();
       this.n++;
@@ -347,6 +347,7 @@ function blend(a, b, t) {
       body.classList.remove("rec");
       let blob = null;
       try {
+        if (this.kind === "webcodecs" && !this.n) throw new Error("no picture reached the encoder");
         if (this.kind === "webcodecs") {
           await this.enc.flush(); this.enc.close(); this.muxer.finalize();
           blob = new Blob([this.muxer.target.buffer], { type: "video/mp4" });
@@ -386,6 +387,8 @@ function blend(a, b, t) {
       this.on = false; clearInterval(this.tick); body.classList.remove("rec");
       $("rec").setAttribute("aria-pressed", "false");
       try { this.enc && this.enc.state !== "closed" && this.enc.close(); } catch (e) {}
+      if (this.handle && this.handle.remove) this.handle.remove().catch(() => {});   // (no empty file left behind)
+      this.handle = null;
       Object.assign(this, { kind: "", enc: null, muxer: null, mr: null });
       showNote("Recording failed: " + m);
     },
@@ -683,7 +686,7 @@ void main(){ float m = 0.0;
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     let w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
     const k = Math.min(1, Math.sqrt(1920 * 1080 / (w * h)));
-    w = Math.max(16, Math.round(w * k)); h = Math.max(16, Math.round(h * k));
+    w = Math.max(16, Math.round(w * k)) & ~1; h = Math.max(16, Math.round(h * k)) & ~1;   // (even: H.264 needs it)
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     const m = Math.min(w, h);
     boxW = (square ? m : w) * 0.96; boxH = (square ? m : h) * 0.96;
