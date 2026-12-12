@@ -8,87 +8,111 @@
 <title>Phosphor FM: HD output</title>
 <meta name="description" content="The HD output of Phosphor FM, the beam synthesizer for the M-VAVE FM-1: a simulated electron beam on a glowing phosphor tube.">
 <style>
-  /* Phosphor FM's output. The picture, edge to edge, on black; around it only what a CRT would glow with:
-   * P31 phosphor green, a soft bloom, scanlines over the controls. The controls step aside while it plays. */
-  :root { --g: #7CFFA0; --g2: #2BFF6A; --dim: rgba(124, 255, 160, .55); --faint: rgba(124, 255, 160, .18);
-    --glow: 0 0 6px rgba(43, 255, 106, .65), 0 0 18px rgba(43, 255, 106, .25); color-scheme: dark; }
+  /* Phosphor FM's output. The picture owns the screen; the page speaks the instrument's own language: the
+   * firmware's 3 x 5 block capitals for every label (drawn here as pixels, as on the FM-1's intro), one grotesk for
+   * sentences, and the rule of the FM-1's overlay: a control outlined where it can be used, filled while it is on.
+   * Everything glows in the phosphor of the tube on show (--ph follows P31 / P7 / P4 / P22). */
+  @font-face { font-family: "Familjen Grotesk"; font-weight: 400; font-display: swap;
+    src: url(https://cdn.jsdelivr.net/npm/@fontsource/familjen-grotesk@5.3.1/files/familjen-grotesk-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Familjen Grotesk"; font-weight: 600; font-display: swap;
+    src: url(https://cdn.jsdelivr.net/npm/@fontsource/familjen-grotesk@5.3.1/files/familjen-grotesk-latin-600-normal.woff2) format("woff2"); }
+  :root { --ph: #8CFFB0; --ink: #EAFFF1; --bg: #000; --rec: #FF5A3C;
+    --dim: color-mix(in srgb, var(--ink) 62%, transparent); --line: color-mix(in srgb, var(--ph) 38%, transparent);
+    --pad: max(18px, env(safe-area-inset-left)); color-scheme: dark; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #000; color: var(--g); overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
   body { -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; cursor: default;
-    font: 600 12px/1.35 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .1em; }
+    font: 400 15px/1.45 "Familjen Grotesk", ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
   body.hide { cursor: none; }
+  ::selection { background: var(--ph); color: #000; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  .scan { position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
-    background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, .32) 0 1px, transparent 1px 3px); }
+  svg.px { display: block; fill: currentColor; shape-rendering: crispEdges; overflow: visible; }
 
-  /* ---- the start: the name on the tube, three steps, one key */
-  #intro { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; transition: opacity .5s; }
-  body.live #intro, body.hide #intro { opacity: 0; pointer-events: none; }
-  #tube { position: relative; width: min(560px, 100%); padding: clamp(22px, 5vmin, 40px);
-    background: radial-gradient(120% 90% at 50% 40%, rgba(4, 22, 10, .72), rgba(0, 0, 0, .84) 70%);
-    border: 1px solid var(--faint); border-radius: 18px / 22px;
-    box-shadow: inset 0 0 60px rgba(43, 255, 106, .08), 0 0 0 6px #050805, 0 0 0 7px var(--faint); }
-  #word { margin: 0; font-size: clamp(30px, 8vmin, 54px); line-height: 1; font-weight: 800; letter-spacing: .14em;
-    color: #CFFFDB; text-shadow: var(--glow), 0 0 42px rgba(43, 255, 106, .35); animation: flick 7s infinite; }
-  #word span { color: var(--g2); }
-  #sub { margin: 12px 0 24px; color: var(--dim); letter-spacing: .3em; font-size: 11px; }
-  #steps { margin: 0 0 26px; padding: 0; list-style: none; display: grid; gap: 10px; }
-  #steps li { display: grid; grid-template-columns: 2.6em 1fr; font-weight: 500; letter-spacing: .03em;
-    line-height: 1.5; text-shadow: 0 0 4px rgba(43, 255, 106, .35); }
-  #steps b { color: var(--g2); font-weight: 800; }
-  #note { margin: 14px 0 0; color: var(--dim); font-weight: 500; letter-spacing: .03em; min-height: 1.4em; }
-  @keyframes flick { 0%, 91%, 100% { opacity: 1; } 92% { opacity: .8; } 93% { opacity: 1; } 95% { opacity: .9; } }
+  /* ---- the picture dimmed where words sit (as the FM-1 dims its overlay), no boxes */
+  .scrim { position: fixed; inset: auto 0 0 0; pointer-events: none; transition: opacity .6s cubic-bezier(.2, .8, .2, 1); }
+  #introScrim { top: 0; background: linear-gradient(to top, rgba(0,0,0,.86) 0, rgba(0,0,0,.6) 46%, rgba(0,0,0,0) 78%); }
+  #barScrim { height: 160px; background: linear-gradient(to top, rgba(0,0,0,.8), rgba(0,0,0,0)); }
+  body.live #introScrim, body.hide #introScrim, body.hide #barScrim { opacity: 0; }
 
-  /* ---- the strip: keys like the FM-1's, a status readout with a lamp */
-  #ui { position: fixed; left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right));
-    bottom: max(14px, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-    padding: 8px; border: 1px solid var(--faint); border-radius: 6px; background: rgba(0, 6, 2, .72);
-    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: opacity .4s, transform .4s; }
+  /* ---- the start: the wordmark as on the logo, three lines like the FM-1's legend, one key */
+  #intro { position: fixed; left: var(--pad); right: var(--pad); bottom: max(26px, env(safe-area-inset-bottom));
+    max-width: 620px; transition: opacity .6s cubic-bezier(.2, .8, .2, 1), transform .6s cubic-bezier(.2, .8, .2, 1); }
+  body.live #intro, body.hide #intro { opacity: 0; transform: translateY(10px); pointer-events: none; }
+  #mark { color: var(--ph); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--ph) 55%, transparent)); }
+  #mark svg { width: min(100%, 560px); height: auto; }
+  #legend { margin: 30px 0 28px; display: grid; grid-template-columns: max-content 1fr; gap: 12px 22px; align-items: baseline; }
+  #legend .k { color: var(--ph); padding-top: 3px; }
+  #legend p { margin: 0; color: var(--ink); max-width: 46ch; }
+  #legend p span { color: var(--dim); }
+  #go { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; }
+  #note { margin: 0; color: var(--dim); flex: 1 1 18em; min-height: 1.45em; }
+
+  /* ---- the controls: tags, like the FM-1's (outline = can be used, filled = on) */
+  .tag { position: relative; display: inline-flex; align-items: center; gap: 8px; font: inherit; color: var(--ph);
+    background: transparent; border: 1.5px solid var(--line); border-radius: 0; padding: 9px 11px; cursor: pointer;
+    transition: border-color .15s, background-color .15s, color .15s; }
+  .tag:hover { border-color: var(--ph); }
+  .tag:active { transform: translateY(1px); }
+  .tag[aria-pressed="true"] { background: var(--ph); border-color: var(--ph); color: #000; }
+  .tag:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .tag.big { padding: 15px 20px; }
+  .tag.primary { background: var(--ph); border-color: var(--ph); color: #000; }
+  .tag.primary:hover { background: var(--ink); border-color: var(--ink); }
+  .tag .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  #rec[aria-pressed="true"] { background: var(--rec); border-color: var(--rec); color: #000; }
+  #rec[aria-pressed="true"] .dot { animation: blink 1s steps(2, jump-none) infinite; }
+  #rec.busy { opacity: .6; cursor: progress; }
+
+  /* ---- the strip at the bottom: name and readout left, tags right; it steps aside while the picture plays */
+  #ui { position: fixed; left: var(--pad); right: max(18px, env(safe-area-inset-right));
+    bottom: max(18px, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; gap: 12px 10px;
+    transition: opacity .45s cubic-bezier(.2, .8, .2, 1), transform .45s cubic-bezier(.2, .8, .2, 1); }
+  body:not(.live) #ui { opacity: 0; transform: translateY(8px); pointer-events: none; }
   body.hide #ui { opacity: 0; transform: translateY(8px); pointer-events: none; }
-  #name { padding: 0 10px 0 4px; font-weight: 800; letter-spacing: .22em; text-shadow: var(--glow); }
-  button { position: relative; font: inherit; font-weight: 700; letter-spacing: .14em; color: var(--g);
-    background: linear-gradient(#0B140D, #050905); border: 1px solid var(--faint); border-radius: 4px;
-    padding: 8px 12px; cursor: pointer; box-shadow: inset 0 1px 0 rgba(124, 255, 160, .1);
-    transition: color .15s, border-color .15s, box-shadow .15s; }
-  button:hover { border-color: var(--dim); }
-  button[aria-pressed="true"] { color: #031207; background: var(--g); border-color: var(--g);
-    box-shadow: var(--glow), inset 0 -2px 0 rgba(0, 0, 0, .25); }
-  button:focus-visible { outline: 2px solid var(--g2); outline-offset: 2px; }
-  #connect { display: block; width: 100%; padding: 14px; font-size: 14px; letter-spacing: .3em; color: #031207;
-    background: var(--g); border-color: var(--g); box-shadow: var(--glow); }
-  #status { flex: 1 1 14em; display: flex; align-items: center; gap: 9px; justify-content: flex-end;
-    color: var(--dim); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
-  #lamp { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #1C3A24; }
-  body.live #lamp { background: var(--g2); box-shadow: var(--glow); animation: beat 1.2s infinite; }
-  @keyframes beat { 50% { opacity: .55; } }
-  #statustext { overflow: hidden; text-overflow: ellipsis; }
-  @media (max-width: 560px) { #name { display: none; } button { padding: 8px 9px; } }
-  @media (prefers-reduced-motion: reduce) { #word, body.live #lamp { animation: none; } }
+  #small { color: var(--ph); margin-right: 8px; }
+  #status { flex: 1 1 12em; min-width: 0; color: var(--dim); font-size: 13px; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; }
+  #keys { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  /* ---- recording: a red tally that stays when the strip hides (never part of the picture) */
+  #tally { position: fixed; top: max(16px, env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right));
+    display: none; align-items: center; gap: 10px; color: var(--rec); font-size: 13px; }
+  body.rec #tally { display: flex; }
+  #tally .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--rec); animation: blink 1s steps(2, jump-none) infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+
+  @media (max-width: 620px) { #small { display: none; } #status { flex-basis: 100%; order: 2; } .tag { padding: 9px 9px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
-<div id="intro"><div id="tube">
-  <h1 id="word">PHOSPHOR<span> FM</span></h1>
-  <p id="sub">BEAM SYNTHESIZER · HD OUTPUT</p>
-  <ol id="steps">
-    <li><b>01</b>FM-1 with Phosphor FM on USB. For a monitor: a USB-C hub with HDMI.</li>
-    <li><b>02</b>iPad: this page in the MIDIWeb Browser app. Mac: Chrome or Edge.</li>
-    <li><b>03</b>CONNECT, allow MIDI with SysEx, then FULL.</li>
-  </ol>
-  <button id="connect">CONNECT</button>
-  <p id="note">Until the FM-1 streams: its eight scenes, as a demo.</p>
-  <div class="scan"></div>
-</div></div>
+<div class="scrim" id="introScrim"></div>
+<div class="scrim" id="barScrim"></div>
+<section id="intro" aria-labelledby="markLabel">
+  <h1 id="mark"><span id="markLabel" hidden>Phosphor FM, HD output for the FM-1</span></h1>
+  <div id="legend">
+    <span class="k" data-caps="USB"></span><p>The FM-1 with Phosphor FM on a cable. <span>For a projector or monitor: a USB-C hub with HDMI.</span></p>
+    <span class="k" data-caps="BROWSER"></span><p>iPad: this page in the MIDIWeb Browser app. <span>Mac: Chrome or Edge.</span></p>
+    <span class="k" data-caps="ALLOW"></span><p>Connect, then allow MIDI with SysEx. <span>Tap the picture to hide everything.</span></p>
+  </div>
+  <div id="go">
+    <button class="tag big primary" id="connect" data-caps="CONNECT" aria-label="Connect to the FM-1"></button>
+    <p id="note">Until the FM-1 streams, its eight scenes play as a demo.</p>
+  </div>
+</section>
 <div id="ui">
-  <span id="name">PHOSPHOR FM</span>
-  <button id="reconnect">CONNECT</button>
-  <button id="full">FULL</button>
-  <button id="square" aria-pressed="false" title="the FM-1's square picture, or the whole screen">SQUARE</button>
-  <button id="crt" aria-pressed="true" title="the FM-1's scanlines on the glass">CRT</button>
-  <button id="lofi" aria-pressed="false" title="the FM-1's own picture: 120 pixels, hard edges">LO-FI</button>
-  <span id="status"><span id="statustext">DEMO</span><span id="lamp"></span></span>
+  <span id="small" aria-hidden="true"></span>
+  <span id="status">DEMO</span>
+  <span id="keys">
+    <button class="tag" id="reconnect" data-caps="CONNECT" aria-label="Connect again"></button>
+    <button class="tag" id="square" data-caps="SQUARE" aria-pressed="false" title="The FM-1's square picture, or the whole screen (S)"></button>
+    <button class="tag" id="crt" data-caps="CRT" aria-pressed="true" title="The FM-1's scanlines on the glass (C)"></button>
+    <button class="tag" id="rec" aria-pressed="false" aria-label="Record the picture as MP4" title="Record the picture as an MP4 video (R)"><span class="dot"></span><span data-caps="REC"></span></button>
+    <button class="tag" id="full" data-caps="FULL" title="Full screen (F)"></button>
+  </span>
 </div>
+<div id="tally" role="status" aria-live="polite"><span class="dot"></span><span id="tallyText">REC 0:00</span></div>
 <script>
 "use strict";
 /* Phosphor FM HD output. The FM-1 draws with a simulated electron beam (app/pf_synth.c) and sends the beam engine's
@@ -182,24 +206,176 @@ function blend(a, b, t) {
 {
   const $ = (id) => document.getElementById(id), body = document.body, cv = $("cv");
   const gl = cv.getContext("webgl2", { antialias: false, depth: false, alpha: false, premultipliedAlpha: false, powerPreference: "high-performance" });
-  let midi = null, outs = [], firmware = "", lastNames = "", helloTimer = 0, square = false, crt = true, lofi = false;
+  let midi = null, outs = [], firmware = "", lastNames = "", helloTimer = 0, square = false, crt = true;
   let st = null, stFrame = -1, lastPacket = -1e9, packets = 0, pps = 0, frames = 0, fps = 0, badVersion = 0;
   let clearNext = true;
-  try { square = localStorage.phSquare === "1"; crt = localStorage.phCrt !== "0"; lofi = localStorage.phLofi === "1" || location.hash === "#lofi"; } catch (e) {}
+  try { square = localStorage.phSquare === "1"; crt = localStorage.phCrt !== "0"; } catch (e) {}
   function status() {
     let s;
     if (!gl) s = "NO WEBGL2 HERE";
     else if (badVersion) s = "FIRMWARE SENDS FORMAT " + badVersion + ", THIS PAGE KNOWS " + PACK_VERSION + ": UPDATE ONE OF THEM";
-    else if (live()) s = (firmware || "FM-1") + " · " + pps + " STATES/S · " + fps + " FPS · " + cv.width + "×" + cv.height + (lofi ? " · LO-FI" : "");
-    else if (midi) s = (outs.length ? "WAITING FOR PHOSPHOR FM" : "NO FM-1 FOUND") + " · DEMO " + DEMO_SCENE();
-    else s = "DEMO · " + DEMO_SCENE();
-    $("statustext").textContent = s;
+    else if (live()) s = (firmware || "FM-1") + "  ·  " + pps + " states/s  ·  " + fps + " fps  ·  " + cv.width + " × " + cv.height;
+    else if (midi) s = (outs.length ? "Waiting for Phosphor FM" : "No FM-1 found") + "  ·  demo: " + DEMO_SCENE();
+    else s = "Demo: " + DEMO_SCENE();
+    if (rec.on) s = "Recording " + rec.label + "  ·  " + s;
+    if (performance.now() < noteUntil) s = noteText;
+    $("status").textContent = s;
+    if (midi) $("note").textContent = live() ? "" : outs.length ? "Connected. Waiting for Phosphor FM to stream." : "No FM-1 among the MIDI devices. Check the cable.";
     body.classList.toggle("live", live());
     $("square").setAttribute("aria-pressed", String(square));
     $("crt").setAttribute("aria-pressed", String(crt));
-    $("lofi").setAttribute("aria-pressed", String(lofi));
   }
   const live = () => performance.now() - lastPacket < 1500;
+
+  // ---- the firmware's block capitals (app/pl_gfx.c, 3 x 5), as on the FM-1 and the logo: crisp SVG pixels
+  const GLYPH = {"A": 31725, "B": 27566, "C": 31015, "D": 27502, "E": 31143, "F": 31140, "G": 31087, "H": 23533, "I": 29847, "J": 4719, "K": 23469, "L": 18727, "M": 24557, "N": 27501, "O": 31599, "P": 31716, "Q": 31609, "R": 27565, "S": 14478, "T": 29842, "U": 23407, "V": 23402, "W": 23549, "X": 23213, "Y": 23186, "Z": 29351, "0": 31599, "1": 11415, "2": 29671, "3": 29647, "4": 23497, "5": 31183, "6": 31215, "7": 29257, "8": 31727, "9": 31695, "-": 448, ":": 1040, ".": 2, "/": 4772, "+": 1488, "×": 2728};
+  function capsSVG(text, sc, gap) {                // gap: the space between letters, in pixels of the font
+    let x = 0, d = "";
+    const adv = 3 + (gap ?? 1);
+    for (const ch of text) {
+      const g = GLYPH[ch];
+      if (g) for (let r = 0; r < 5; r++) for (let k = 0; k < 3; k++)
+        if ((g >> (14 - (r * 3 + k))) & 1) d += "M" + (x + k) + " " + r + "h1v1h-1z";
+      x += adv;
+    }
+    const w = Math.max(1, x - (gap ?? 1));
+    return '<svg class="px" aria-hidden="true" width="' + w * sc + '" height="' + 5 * sc + '" viewBox="0 0 ' + w + ' 5"><path d="' + d + '"/></svg>';
+  }
+  function wordmarkSVG() {                         // PHOSPHOR, FM above its shoulder, a rule, the subline: the logo's layout
+    const word = "PHOSPHOR", ww = word.length * 4 - 1;
+    let d = "";
+    const put = (s, x0, y0, k, adv) => {
+      let x = x0;
+      for (const ch of s) {
+        const g = GLYPH[ch];
+        if (g) for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++)
+          if ((g >> (14 - (r * 3 + c))) & 1) d += "M" + (x + c * k) + " " + (y0 + r * k) + "h" + k + "v" + k + "h-" + k + "z";
+        x += adv * k;
+      }
+    };
+    put(word, 0, 0, 4, 4);                           // 4 units a pixel
+    put("FM", ww * 4 + 4, 0, 2, 4);
+    d += "M0 " + (5 * 4 + 7) + "h" + ww * 4 + "v1h-" + ww * 4 + "z";
+    ["HD OUTPUT", "FOR THE FM-1"].forEach((sub, line) => {   // two lines, spread to the rule's width (as the logo)
+      const step = (ww * 4 - 6) / (sub.length - 1);
+      for (let i = 0; i < sub.length; i++) put(sub[i], Math.round(i * step), 5 * 4 + 14 + line * 14, 2, 4);
+    });
+    const W = ww * 4 + 4 + 7 * 2, H = 5 * 4 + 14 + 14 + 10;
+    return '<svg class="px" viewBox="0 0 ' + W + ' ' + H + '" width="' + W * 4 + '" height="' + H * 4 + '" role="img" aria-label="Phosphor FM: HD output for the FM-1"><path d="' + d + '"/></svg>';
+  }
+  for (const el of document.querySelectorAll("[data-caps]")) el.insertAdjacentHTML("afterbegin", capsSVG(el.dataset.caps, 2));
+  $("mark").insertAdjacentHTML("beforeend", wordmarkSVG());
+  $("small").innerHTML = capsSVG("PHOSPHOR", 2);
+
+  // ---- recording: the picture (only the canvas, never the controls) as an MP4 video. WebCodecs (H.264 in an MP4
+  // via mp4-muxer) where there is VideoEncoder: Chrome, Edge, Safari 16.4+, iPadOS; else the browser's own
+  // MediaRecorder (MP4 where it can, WebM in Firefox without WebCodecs). The bit rate: ~0.065 bit a pixel, about
+  // 8 Mbit/s at 1080p60, ~60 MB a minute: the beam's fine lines stay clean, the file stays shareable.
+  const MUXER = "https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.mjs";
+  const rec = {
+    on: false, busy: false, label: "", t0: 0, kind: "",
+    bitrate(w, h) { return Math.round(Math.min(16e6, Math.max(3e6, w * h * 60 * 0.065))); },
+    async toggle() { if (this.busy) return; if (this.on) this.stop(); else this.start(); },
+    async start() {
+      if (!gl) return;
+      this.busy = true; $("rec").classList.add("busy");
+      const w = cv.width & ~1, h = cv.height & ~1, br = this.bitrate(w, h);
+      try {
+        if (window.VideoEncoder && window.VideoFrame) {
+          const codecs = ["avc1.640034", "avc1.640033", "avc1.64002A", "avc1.4D0034", "avc1.42E034"];
+          let cfg = null;
+          for (const codec of codecs) {
+            const c = { codec, width: w, height: h, bitrate: br, framerate: 60, latencyMode: "quality", bitrateMode: "variable", avc: { format: "avc" } };
+            try { if ((await VideoEncoder.isConfigSupported(c)).supported) { cfg = c; break; } } catch (e) {}
+          }
+          if (cfg) {
+            const { Muxer, ArrayBufferTarget } = await import(MUXER);
+            const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: "avc", width: w, height: h, frameRate: 60 }, fastStart: "in-memory", firstTimestampBehavior: "offset" });
+            const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => { this.fail("The encoder stopped: " + e.message); } });
+            enc.configure(cfg);
+            Object.assign(this, { kind: "webcodecs", enc, muxer, w, h, n: 0, lastKey: -1e9, lastTs: -1, f0: undefined, ext: "mp4" });
+          }
+        }
+        if (!this.kind) {
+          const types = ["video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"];
+          const type = types.find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+          if (!type || !cv.captureStream) throw new Error("This browser cannot record video.");
+          const mr = new MediaRecorder(cv.captureStream(60), { mimeType: type, videoBitsPerSecond: br }), parts = [];
+          mr.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+          mr.start(1000);
+          Object.assign(this, { kind: "mediarecorder", mr, parts, type, ext: type.startsWith("video/mp4") ? "mp4" : "webm" });
+        }
+        this.on = true; this.t0 = performance.now();
+        this.label = this.ext.toUpperCase() + " · " + w + " × " + h + " · " + (br / 1e6).toFixed(0) + " Mbit/s";
+        body.classList.add("rec"); $("rec").setAttribute("aria-pressed", "true"); $("rec").setAttribute("aria-label", "Stop recording");
+        this.tick = setInterval(() => this.clock(), 250); this.clock();
+      } catch (e) { this.fail(e.message || String(e)); }
+      this.busy = false; $("rec").classList.remove("busy"); status();
+    },
+    frame(now) {                                   // after each picture: one frame (skipped when the encoder lags)
+      if (this.kind !== "webcodecs" || this.enc.state !== "configured" || this.enc.encodeQueueSize > 3) return;
+      if (cv.width !== this.w || cv.height !== this.h) return;   // (the window changed size: keep the recording's size)
+      if (this.f0 === undefined) this.f0 = now;      // (rAF's clock: times from the first frame on)
+      const ts = Math.max(0, Math.round((now - this.f0) * 1000));
+      if (ts <= this.lastTs) return;
+      const dur = this.lastTs < 0 ? 16667 : Math.min(100000, ts - this.lastTs);
+      this.lastTs = ts;
+      const key = now - this.lastKey > 2000;
+      if (key) this.lastKey = now;
+      const f = new VideoFrame(cv, { timestamp: ts, duration: dur });
+      this.enc.encode(f, { keyFrame: key });
+      f.close();
+      this.n++;
+    },
+    clock() {
+      const s = Math.floor((performance.now() - this.t0) / 1000);
+      $("tallyText").textContent = "REC " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    },
+    async stop() {
+      this.busy = true; this.on = false; clearInterval(this.tick);
+      $("rec").classList.add("busy"); $("rec").setAttribute("aria-pressed", "false"); $("rec").setAttribute("aria-label", "Record the picture as MP4");
+      body.classList.remove("rec");
+      let blob = null;
+      try {
+        if (this.kind === "webcodecs") {
+          await this.enc.flush(); this.enc.close(); this.muxer.finalize();
+          blob = new Blob([this.muxer.target.buffer], { type: "video/mp4" });
+        } else if (this.kind === "mediarecorder") {
+          await new Promise((r) => { this.mr.onstop = r; this.mr.stop(); });
+          blob = new Blob(this.parts, { type: this.type.split(";")[0] });
+        }
+        if (blob && blob.size) await this.save(blob);
+      } catch (e) { this.fail(e.message || String(e)); }
+      Object.assign(this, { kind: "", enc: null, muxer: null, mr: null, parts: null });
+      this.busy = false; $("rec").classList.remove("busy"); status();
+    },
+    async save(blob) {                             // iPad: the share sheet (Save Video); elsewhere a download
+      const d = new Date(), z = (n) => String(n).padStart(2, "0");
+      const name = "Phosphor FM " + d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + " " + z(d.getHours()) + "-" + z(d.getMinutes()) + "-" + z(d.getSeconds()) + "." + this.ext;
+      const file = new File([blob], name, { type: blob.type });
+      const touch = matchMedia("(pointer: coarse)").matches;
+      if (touch && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: "Phosphor FM" }); return; } catch (e) { if (e.name === "AbortError") return; }
+      }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      showNote("Saved: " + name + " (" + (blob.size / 1048576).toFixed(1) + " MB)");
+    },
+    fail(m) {
+      this.on = false; clearInterval(this.tick); body.classList.remove("rec");
+      $("rec").setAttribute("aria-pressed", "false");
+      try { this.enc && this.enc.state !== "closed" && this.enc.close(); } catch (e) {}
+      Object.assign(this, { kind: "", enc: null, muxer: null, mr: null });
+      showNote("Recording failed: " + m);
+    },
+  };
+  function showNote(m) {                           // a line in the readout for a while (the strip shows itself)
+    noteUntil = performance.now() + 6000; noteText = m;
+    body.classList.remove("hide"); $("status").textContent = m;
+  }
+  let noteUntil = 0, noteText = "";
   if (!gl) { status(); $("note").textContent = "This browser has no WebGL2."; }
   const FLOAT = gl && !!gl.getExtension("EXT_color_buffer_float");
   const TAU = Math.PI * 2;
@@ -401,7 +577,7 @@ void main(){ vec4 s = texture(uP, v) * 0.227;
 /* the tube: glass curvature, the phosphor's colours, the glow, burn-in, misconvergence (P22), mask and grain */
 const presP = prog(FSQ, `#version 300 es
 precision highp float; in vec2 v; out vec4 o;
-uniform sampler2D uP, uG; uniform vec2 uRes, uBox; uniform int uTube; uniform float uCurve, uTime, uConv, uDg, uExp, uLofi, uCrt, uInv, uBlack;
+uniform sampler2D uP, uG; uniform vec2 uRes, uBox; uniform int uTube; uniform float uCurve, uTime, uConv, uDg, uExp, uCrt, uInv, uBlack;
 
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 tone(vec3 x){                                        // the brightest channel compressed, the hue kept: no white-out
@@ -412,7 +588,6 @@ void main(){
   vec2 q = c * 2.0; float r2 = dot(q, q);
   q *= 1.0 + uCurve * 0.12 * r2;                          // the glass
   vec2 uv = q * 0.5 + 0.5;
-  if (uLofi > 0.5) uv = (floor(uv * 120.0) + 0.5) / 120.0;   // the FM-1's own picture: 120 pixels, hard edges
   vec2 e = smoothstep(vec2(0.0), vec2(0.035), uv) * smoothstep(vec2(0.0), vec2(0.035), 1.0 - uv);
   float mask = e.x * e.y;
   if (mask <= 0.0 || uBlack > 0.5) { o = vec4(0, 0, 0, 1); return; }
@@ -441,7 +616,7 @@ void main(){
   float vign = 1.0 - 0.35 * r2;
   col *= vign * mask;
   col += vec3(0.012, 0.02, 0.016) * mask;                 // the glass is never black
-  col += (hash(px + uTime) - 0.5) * 0.025 * (1.0 - uLofi);   // grain
+  col += (hash(px + uTime) - 0.5) * 0.025;   // grain
   float refl = smoothstep(0.9, 0.0, length(q - vec2(-0.55, 0.6))) * 0.035;
   o = vec4(col + refl * mask, 1);
 }`);
@@ -493,8 +668,8 @@ void main(){ float m = 0.0;
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     const m = Math.min(w, h);
     boxW = (square ? m : w) * 0.96; boxH = (square ? m : h) * 0.96;
-    // LO-FI: the FM-1's own phosphor, 120 pixels (in a 128 texture); else a power of two near the screen
-    const want = lofi ? 128 : Math.min(1024, Math.max(384, 1 << Math.round(Math.log2(Math.max(w, h)))));
+    // the phosphor buffers: a power of two near the screen
+    const want = Math.min(1024, Math.max(384, 1 << Math.round(Math.log2(Math.max(w, h)))));
     if (want !== S) makeBuffers(want);
   }
 
@@ -524,7 +699,7 @@ void main(){ float m = 0.0;
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pts, 0, np * 4);
     pass(beamP, PB);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.FUNC_ADD);
-    gl.uniform1f(beamP.u.uW, (0.0035 + P.focus * 0.016) * (1 + P.hi * 0.4 * P.react) * (lofi ? 1.6 : 1));
+    gl.uniform1f(beamP.u.uW, (0.0035 + P.focus * 0.016) * (1 + P.hi * 0.4 * P.react));
     gl.uniform2f(beamP.u.uAsp, 1, 1);
     gl.bindVertexArray(vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.max(0, np - 1)); gl.bindVertexArray(null);
     gl.disable(gl.BLEND);
@@ -549,7 +724,10 @@ void main(){ float m = 0.0;
     gl.bindVertexArray(null);
   }
   /* the tube onto the screen */
+  const TUBE_INK = ["#8CFFB0", "#CDF58A", "#DCE7FF", "#F2EEE6"];   // their afterglow: P31 green, P7 yellow-green, P4 cool white, P22 white
+  let tubeShown = -1;
   function present(s, now) {
+    if (s.tube !== tubeShown) { tubeShown = s.tube; document.documentElement.style.setProperty("--ph", TUBE_INK[s.tube] || TUBE_INK[0]); }
     gl.bindVertexArray(empty);
     pass(presP, null);
     bindTex(0, PA, presP.u.uP); bindTex(1, G1, presP.u.uG);
@@ -558,7 +736,7 @@ void main(){ float m = 0.0;
     gl.uniform1f(presP.u.uConv, 0.006 + 0.02 * s.hi * s.react + 0.01 * s.dg);
     gl.uniform1f(presP.u.uDg, s.dg / 1.6);
     gl.uniform1f(presP.u.uExp, aeK);
-    gl.uniform1f(presP.u.uLofi, lofi ? 1 : 0); gl.uniform1f(presP.u.uCrt, crt ? 1 : 0);
+    gl.uniform1f(presP.u.uCrt, crt ? 1 : 0);
     gl.uniform1f(presP.u.uInv, s.inv ? 1 : 0); gl.uniform1f(presP.u.uBlack, s.blk && s.clr ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
@@ -648,6 +826,7 @@ void main(){ float m = 0.0;
         step(demo, n); frames++;
         present(demo, now);
       }
+      if (rec.on) rec.frame(now);
     }
     if (!testing) requestAnimationFrame(draw);
   }
@@ -694,7 +873,7 @@ void main(){ float m = 0.0;
     }
     try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
     catch (e) { $("note").textContent = "MIDI access denied. Please allow it, with SysEx, and reload."; return; }
-    $("reconnect").textContent = "RECONNECT"; $("connect").textContent = "WAITING FOR THE FM-1";
+    $("connect").innerHTML = capsSVG("WAITING", 2); $("connect").classList.remove("primary");
     midi.onstatechange = () => setTimeout(pickPorts, 300);
     pickPorts();
     clearInterval(helloTimer);
@@ -705,25 +884,25 @@ void main(){ float m = 0.0;
   // ---- the controls: a tap (or a still mouse) hides them, a tap brings them back; keys F, S, C, L, H on a Mac
   let idle = 0;
   const poke = () => { body.classList.remove("hide"); clearTimeout(idle); idle = setTimeout(() => { if (live()) body.classList.add("hide"); }, 4000); };
+  body.classList.add("ready");
   const full = () => {
     const d = document, el = d.documentElement;
     if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
     else if (el.requestFullscreen || el.webkitRequestFullscreen) (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
   };
   const setSquare = (v) => { square = v; clearNext = true; try { localStorage.phSquare = v ? "1" : "0"; } catch (e) {} status(); };
-  const setLofi = (v) => { lofi = v; clearNext = true; try { localStorage.phLofi = v ? "1" : "0"; } catch (e) {} status(); };
   const setCrt = (v) => { crt = v; try { localStorage.phCrt = v ? "1" : "0"; } catch (e) {} status(); };
   $("connect").onclick = $("reconnect").onclick = (e) => { e.stopPropagation(); connect(); };
   $("full").onclick = (e) => { e.stopPropagation(); full(); body.classList.add("hide"); };
   $("square").onclick = (e) => { e.stopPropagation(); setSquare(!square); };
   $("crt").onclick = (e) => { e.stopPropagation(); setCrt(!crt); };
-  $("lofi").onclick = (e) => { e.stopPropagation(); setLofi(!lofi); };
+  $("rec").onclick = (e) => { e.stopPropagation(); rec.toggle(); };
   $("intro").addEventListener("click", (e) => { if (e.target.id === "intro") body.classList.add("hide"); });
   cv.addEventListener("click", () => { if (body.classList.contains("hide")) poke(); else body.classList.add("hide"); });
   addEventListener("mousemove", poke);
   addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
-    if (k === "f") full(); else if (k === "s") setSquare(!square); else if (k === "c") setCrt(!crt); else if (k === "l") setLofi(!lofi);
+    if (k === "f") full(); else if (k === "s") setSquare(!square); else if (k === "c") setCrt(!crt); else if (k === "r") rec.toggle();
     else if (k === "h") body.classList.toggle("hide");
   });
   document.addEventListener("visibilitychange", async () => {
