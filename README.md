@@ -115,6 +115,14 @@ after the host tests. Locally: `host/build.sh` and `host/sim t_all.txt out` (scr
 
 Install with Felucca's `tools/fm1_install.py`: `python3 fm1_install.py phosphor.fwsc`.
 
+## Releases
+
+Signed releases are built by GitHub Actions from this repository (push a tag such as `v1.0.0`, or run the
+**Release** workflow by hand) and are meant for [The Firmware Hub](https://thefirmwarehub.com/), where they install
+in one click from Chrome or Edge over USB. What changed in each version: [CHANGELOG.md](CHANGELOG.md). The package
+identity carries the version (1.0.0 = `FM-1_97110000`), so players update in place. `fmhub.json` is the hub's card
+(text, picture `assets/hub-image.png`, colour).
+
 ## Storage
 
 The eight scenes live in one record in flash sector 15 of the FM-1 firmware data area (0xF3000); if a PlayLoop song is listed there, the next free sector down (14 … 8) is used. PlayLoop FM keeps

@@ -99,7 +99,7 @@
 <div class="scrim" id="introScrim"></div>
 <div class="scrim" id="barScrim"></div>
 <section id="intro" aria-labelledby="markLabel">
-  <h1 id="mark"><span id="markLabel" hidden>Phosphor FM, HD output for the FM-1</span></h1>
+  <h1 id="mark"><span id="markLabel" hidden>Phosphor FM, video synth for the FM-1</span></h1>
   <div id="go">
     <button class="tag big primary" id="connect" data-caps="CONNECT" aria-label="Connect to the FM-1"></button>
     <p id="note">Until the FM-1 streams, its eight scenes play as a demo.</p>
@@ -265,12 +265,12 @@ function blend(a, b, t) {
     put(word, 0, 0, 4, 4);                           // 4 units a pixel
     put("FM", ww * 4 + 4, 0, 2, 4);
     d += "M0 " + (5 * 4 + 7) + "h" + ww * 4 + "v1h-" + ww * 4 + "z";
-    ["HD OUTPUT", "FOR THE FM-1"].forEach((sub, line) => {   // two lines, spread to the rule's width (as the logo)
-      const step = (ww * 4 - 6) / (sub.length - 1);
+    ["VIDEO SYNTH", "FOR THE FM-1"].forEach((sub, line) => {   // two lines, the same letter pitch as the logo (twelve places over the rule)
+      const step = (ww * 4 - 6) / 11;
       for (let i = 0; i < sub.length; i++) put(sub[i], Math.round(i * step), 5 * 4 + 14 + line * 14, 2, 4);
     });
     const W = ww * 4 + 4 + 7 * 2, H = 5 * 4 + 14 + 14 + 10;
-    return '<svg class="px" viewBox="0 0 ' + W + ' ' + H + '" width="' + W * 4 + '" height="' + H * 4 + '" role="img" aria-label="Phosphor FM: HD output for the FM-1"><path d="' + d + '"/></svg>';
+    return '<svg class="px" viewBox="0 0 ' + W + ' ' + H + '" width="' + W * 4 + '" height="' + H * 4 + '" role="img" aria-label="Phosphor FM: video synth for the FM-1"><path d="' + d + '"/></svg>';
   }
   for (const el of document.querySelectorAll("[data-caps]")) el.insertAdjacentHTML("afterbegin", capsSVG(el.dataset.caps, 2));
   $("mark").insertAdjacentHTML("beforeend", wordmarkSVG());

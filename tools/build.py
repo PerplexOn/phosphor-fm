@@ -305,6 +305,10 @@ def main():
         if not re.fullmatch(r"\d+\.\d+(\.\d+)?(-[A-Za-z0-9]+)?", a.release):
             raise SystemExit(f"--release {a.release}: use X.Y or X.Y.Z")
         VERSION = a.release
+        # release identity carries the version (the hub and the players update in place): 1.0.0 -> FM-1_97110000
+        # (its own base 971, so it never meets another firmware's identity: PlayLoop FM releases use 970...)
+        _v = [int(x) for x in re.match(r"\d+(\.\d+)?(\.\d+)?", a.release).group(0).split(".")] + [0, 0]
+        PRODUCT = f"FM-1_971{_v[0]}{_v[1]:02d}{_v[2]:02d}"
         name = f"phosphor-{a.release}.fwsc"
     if not (FW / "bsp" / "chip" / "fm1_cc.h").exists():
         raise SystemExit("firmware/bsp is empty (felucca-bsp)")

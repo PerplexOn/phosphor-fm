@@ -1,0 +1,9 @@
+{
+  "displayname": "Phosphor FM",
+  "author": "Perplex On",
+  "what": "A video synthesizer. The FM-1 draws a simulated electron beam on a phosphor tube (oscilloscope, vector monitor, Rutt-Etra) and is played with its keys and knobs, moved by audio coming in over USB. Eight scenes, performance keys, USB audio and MIDI, and a stream to an HD page in the browser.",
+  "kinds": "other",
+  "image": "assets/hub-image.png",
+  "color": "#8CFFB0",
+  "sounds": "none"
+}

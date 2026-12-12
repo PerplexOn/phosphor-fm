@@ -44,6 +44,8 @@ jobs:
           export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk
           ./build.sh --diag             # phosphor-diag.fwsc: the start-up stages on the screen
           ./build.sh                    # phosphor.fwsc
+          ./build.sh --release 0.0.0-ci # the release path (identity from the version); not uploaded
+          rm build/phosphor-0.0.0-ci.fwsc
           ls -la build
       - uses: actions/upload-artifact@v5
         with:

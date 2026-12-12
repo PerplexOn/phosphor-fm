@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Release: run this workflow by hand (Actions > Release > Run workflow, version 1.0.0) or push a tag like v1.0.0;
+# the installable phosphor-1.0.0.fwsc is built here and attached to a GitHub release
+# (The Firmware Hub picks up the newest release with a .fwsc). The build is attested (GitHub build provenance).
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, e.g. 1.0.0 (the tag v1.0.0 is created on this commit)"
+        required: true
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+env:
+  VERSION: ${{ inputs.version || github.ref_name }}
+jobs:
+  release:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Host simulator tests
+        run: |
+          cd host && ./build.sh
+          ./sim t_all.txt out
+          ./sim t_intro.txt out
+          ./sim t_ui.txt out
+          ./sim t_fx.txt out
+          cc -O2 -std=gnu99 -Wall -Wextra -Wshadow -Werror -I../app -o mirror_test mirror_test.c ../app/pf_synth.c -lm
+          mkdir -p viewer-data && ./mirror_test viewer-data
+          cd .. && node viewer/test-params.mjs host/viewer-data
+      - name: JieLi toolchain and AC79 SDK (cached)
+        uses: actions/cache@v5
+        with:
+          path: ~/.jieli
+          key: jieli-${{ hashFiles('tools/get_toolchain.sh', 'tools/ci_fetch_sdk.sh') }}
+      - name: Fetch toolchain and SDK
+        run: |
+          sudo apt-get install -y -q libtinfo5 libncurses5 || true
+          [ -e ~/.jieli/toolchain ] || tools/get_toolchain.sh
+          tools/ci_fetch_sdk.sh ~/.jieli/ac79-sdk
+      - name: Build the release
+        run: |
+          export JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/.jieli/ac79-sdk
+          ./build.sh --release "${VERSION#v}"
+          ls -la build
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: build/phosphor-*.fwsc
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${VERSION#v}"
+          # the notes: this version's section of CHANGELOG.md, then GitHub's commit list
+          awk -v v="## $V" '$0 == v {on = 1; next} on && /^## / {exit} on' CHANGELOG.md > /tmp/notes.md
+          if [ -s /tmp/notes.md ]; then NOTES=(--notes-file /tmp/notes.md); else NOTES=(); fi
+          gh release create "v$V" build/phosphor-"$V".fwsc --target "$GITHUB_SHA" \
+            --title "Phosphor FM $V" "${NOTES[@]}" --generate-notes
