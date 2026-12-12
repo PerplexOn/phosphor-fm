@@ -30,22 +30,31 @@
 
   /* ---- the picture dimmed where words sit (as the FM-1 dims its overlay), no boxes */
   .scrim { position: fixed; inset: auto 0 0 0; pointer-events: none; transition: opacity .6s cubic-bezier(.2, .8, .2, 1); }
-  #introScrim { top: 0; background: linear-gradient(to top, rgba(0,0,0,.86) 0, rgba(0,0,0,.6) 46%, rgba(0,0,0,0) 78%); }
+  #introScrim { top: 0; background: radial-gradient(ellipse 70% 62% at 50% 50%, rgba(0,0,0,.88) 0, rgba(0,0,0,.7) 45%, rgba(0,0,0,.25) 100%); }
   #barScrim { height: 160px; background: linear-gradient(to top, rgba(0,0,0,.8), rgba(0,0,0,0)); }
   body.live #introScrim, body.hide #introScrim, body.hide #barScrim { opacity: 0; }
 
-  /* ---- the start: the wordmark as on the logo, three lines like the FM-1's legend, one key */
-  #intro { position: fixed; left: var(--pad); right: var(--pad); bottom: max(26px, env(safe-area-inset-bottom));
-    max-width: 620px; transition: opacity .6s cubic-bezier(.2, .8, .2, 1), transform .6s cubic-bezier(.2, .8, .2, 1); }
-  body.live #intro, body.hide #intro { opacity: 0; transform: translateY(10px); pointer-events: none; }
-  #mark { color: var(--ph); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--ph) 55%, transparent)); }
-  #mark svg { width: min(100%, 560px); height: auto; }
-  #legend { margin: 30px 0 28px; display: grid; grid-template-columns: max-content 1fr; gap: 12px 22px; align-items: baseline; }
-  #legend .k { color: var(--ph); padding-top: 3px; }
-  #legend p { margin: 0; color: var(--ink); max-width: 46ch; }
+  /* ---- the start: the wordmark large in the middle, one big key under it, the three steps quiet below */
+  #intro { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: max(24px, env(safe-area-inset-top)) var(--pad) max(24px, env(safe-area-inset-bottom));
+    transition: opacity .6s cubic-bezier(.2, .8, .2, 1), transform .6s cubic-bezier(.2, .8, .2, 1); }
+  body.live #intro, body.hide #intro { opacity: 0; transform: scale(.98); pointer-events: none; }
+  #mark { margin: 0; color: var(--ph); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--ph) 60%, transparent)); }
+  #mark svg { width: min(86vw, 1040px, 95vh); height: auto; transform: translateX(6.3%); }   /* (the word and rule centred, FM hangs right) */
+  #go { margin-top: clamp(28px, 6vh, 64px); display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  #connect { padding: clamp(18px, 2.6vw, 28px) clamp(30px, 4.6vw, 56px);
+    box-shadow: 0 0 34px color-mix(in srgb, var(--ph) 45%, transparent); }
+  #connect svg { height: clamp(20px, 2.8vw, 36px); width: auto; }
+  #connect:not(.primary) { box-shadow: none; }
+  #note { margin: 0; color: var(--dim); min-height: 1.45em; }
+  #legend { margin-top: clamp(28px, 6vh, 60px); display: grid; grid-template-columns: repeat(3, minmax(0, 15.5em)); gap: 22px 34px;
+    text-align: left; font-size: 14px; }
+  #legend > div { display: flex; flex-direction: column; gap: 8px; }
+  #legend .k { color: var(--ph); }
+  #legend p { margin: 0; color: var(--ink); }
   #legend p span { color: var(--dim); }
-  #go { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; }
-  #note { margin: 0; color: var(--dim); flex: 1 1 18em; min-height: 1.45em; }
+  @media (max-width: 760px) { #legend { grid-template-columns: minmax(0, 24em); gap: 16px; } }
+  @media (max-height: 560px) { #legend { display: none; } }
 
   /* ---- the controls: tags, like the FM-1's (outline = can be used, filled = on) */
   .tag { position: relative; display: inline-flex; align-items: center; gap: 8px; font: inherit; color: var(--ph);
@@ -91,14 +100,14 @@
 <div class="scrim" id="barScrim"></div>
 <section id="intro" aria-labelledby="markLabel">
   <h1 id="mark"><span id="markLabel" hidden>Phosphor FM, HD output for the FM-1</span></h1>
-  <div id="legend">
-    <span class="k" data-caps="USB"></span><p>The FM-1 with Phosphor FM on a cable. <span>The picture comes from this page: connect your monitor or projector to the device that shows it.</span></p>
-    <span class="k" data-caps="BROWSER"></span><p>iPad: this page in the MIDIWeb Browser app. <span>Mac: Chrome or Edge.</span></p>
-    <span class="k" data-caps="ALLOW"></span><p>Connect, then allow MIDI with SysEx. <span>Tap the picture to hide everything.</span></p>
-  </div>
   <div id="go">
     <button class="tag big primary" id="connect" data-caps="CONNECT" aria-label="Connect to the FM-1"></button>
     <p id="note">Until the FM-1 streams, its eight scenes play as a demo.</p>
+  </div>
+  <div id="legend">
+    <div><span class="k" data-caps="USB"></span><p>The FM-1 with Phosphor FM on a cable. <span>Your monitor or projector goes on the device that shows this page.</span></p></div>
+    <div><span class="k" data-caps="BROWSER"></span><p>iPad: this page in the MIDIWeb Browser app. <span>Mac: Chrome or Edge.</span></p></div>
+    <div><span class="k" data-caps="ALLOW"></span><p>Connect, then allow MIDI with SysEx. <span>Tap the picture to hide everything.</span></p></div>
   </div>
 </section>
 <div id="ui">
