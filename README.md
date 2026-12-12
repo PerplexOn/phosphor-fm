@@ -6,7 +6,7 @@ beam, the scan decides how it sweeps, a field bends and lights its lines, copies
 tube gives the light its colour, its afterglow, its sag and its burn-in. It is played with the FM-1's keys and
 knobs and moved by audio coming in over USB. The FM-1 draws the beam itself on its 240 × 240 screen (120 × 120,
 doubled, with scanlines) and streams the beam engine's state to the **HD output** page, which draws the same beam
-in WebGL2 at full resolution: a Mac, a PC or an iPad becomes the video out. The FM-1 itself sends no video signal: connect a monitor or projector to that device (an iPad would need a USB-C hub with HDMI for it; that route is untested).
+in WebGL2 at full resolution: the device that shows the page becomes the video out. The FM-1 itself sends no video signal: connect the monitor or projector to that device.
 
 Built on [Quantum FM](https://github.com/PerplexOn/quantum-fm), [Tapform FM](https://github.com/PerplexOn/tapform-fm)
 and [PlayLoop FM](https://github.com/PerplexOn/playloop-fm), and through them on
