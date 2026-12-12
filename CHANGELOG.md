@@ -15,7 +15,9 @@ and is played with the keys and knobs.
   each other; SAVE + a white key stores your own, in flash (sector 15, or the next free one when a PlayLoop FM
   song is there).
 - **Performance keys** (hold white keys 9 to 16): SLAM, WARP, INVERT, SCRAMBLE, DEGAUSS, TEAR, STROBE, BLACKOUT,
-  on the beat of the input, of the MIDI clock, or every half second.
+  on the beat of the input, of the MIDI clock, or every half second. **Warning: STROBE flashes the whole picture
+  about four times a second, faster with a MIDI clock. This can trigger seizures in people with photosensitive
+  epilepsy; tell your audience before you use it.**
 - **On-screen overlay:** a map of K1 to K4 with value bars, FX / ALGO / PRE tags, HOME held = legend, HOME tapped =
   the time a picture takes.
 - **Steady picture:** the picture is computed in small steps, so the keys and knobs stay at 62.5 a second;

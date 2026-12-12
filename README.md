@@ -15,7 +15,12 @@ and [PlayLoop FM](https://github.com/PerplexOn/playloop-fm), and through them on
 [murmur](https://github.com/substatica/murmur-fm1) (substatica), which took it from JIANT FM (Juan Ignacio Antonucci).
 License: GPL-3.0-only.
 
-**Status:** 0.3.1, the beam engine; not yet tested on hardware.
+**Status:** 0.3.6, the beam engine; not yet tested on hardware.
+
+> **Warning: flashing light.** STROBE (and to a lesser degree TEAR and INVERT) flashes the whole picture, about
+> four times a second, faster with a MIDI clock. This can trigger seizures in people with photosensitive epilepsy.
+> Tell the audience before you use it, and keep it off when you do not know who is watching. The HD page shows the
+> same flashes, on a projector far bigger.
 
 ## Intro
 
@@ -155,6 +160,6 @@ They only bend the patch the engine receives, so the HD viewer shows them as wel
 | 12 SCRAMBLE | New X/Y ratios on every beat: the figure re-knots in time |
 | 13 DEGAUSS | The degaussing coil: colours swim and settle |
 | 14 TEAR | Lost sync: every 60–200 ms the frame jumps sideways, tilts and bends, the yoke rings, colours slip |
-| 15 STROBE | A full-glass flash on every beat (eighths with a clock, else 4 a second), dark in between |
+| 15 STROBE | A full-glass flash on every beat (eighths with a clock, else 4 a second), dark in between. **Flashing light: see the warning at the top** |
 | 16 BLACKOUT | Beam and glass dark; the glass is empty when you let go |
 
