@@ -226,7 +226,7 @@ static void hud_show(const char *a, const char *b, float bar)
 static void par_text(char *b, int n, int p)
 {
     const pf_param_t *q = &pf_param[p];
-    float v = now_s.p[p];
+    float v = target.p[p];               /* (where the knob is, not where the glide is) */
     if (q->kind == PK_E) {
         int x = (int)(v + 0.5f);
         const char *t = p == P_scan ? SCAN_NAME[x] : p == P_fg ? GEOM_NAME[x] : p == P_tube ? TUBE_NAME[x] :
@@ -245,7 +245,7 @@ static void hud_par(int p)
     if (pg && (p < P_scan)) g_fmt(a, sizeof a, "%s %s", pg, q->name);
     else pl_strncpy(a, q->name, sizeof a);
     par_text(b, sizeof b, p);
-    hud_show(a, b, q->kind == PK_E ? -1.0f : (now_s.p[p] - q->lo) / (q->hi - q->lo));
+    hud_show(a, b, q->kind == PK_E ? -1.0f : (target.p[p] - q->lo) / (q->hi - q->lo));
 }
 
 /* ------------------------------------------------------------------ init */
@@ -315,8 +315,8 @@ static void set_par(int p, float v)
 {
     const pf_param_t *q = &pf_param[p];
     v = pl_clampf(v, q->lo, q->hi);
-    if (q->kind != PK_F) v = pl_floorf(v + 0.5f);
-    now_s.p[p] = target.p[p] = v;
+    if (q->kind != PK_F) { v = pl_floorf(v + 0.5f); now_s.p[p] = v; }
+    target.p[p] = v;                     /* numbers glide there (knobs ~120 ms, see pf_app_frame) */
 }
 
 void pf_midi(uint8_t st, uint8_t d1, uint8_t d2)
@@ -586,7 +586,7 @@ static void turn_quiet(int p, int c)
     if (q->kind == PK_E) {               /* choices wrap round */
         int n = (int)(q->hi - q->lo) + 1, v = ((int)(now_s.p[p] + 0.5f) + (c > 0 ? 1 : -1) + n) % n;
         now_s.p[p] = target.p[p] = (float)v;
-    } else set_par(p, now_s.p[p] + (float)c * step);
+    } else set_par(p, target.p[p] + (float)c * step);
 }
 
 static void turn_at(int p, int c, int col)
@@ -602,7 +602,7 @@ static void turn(int p, int c)
     if (q->kind == PK_E) {               /* choices wrap round */
         int n = (int)(q->hi - q->lo) + 1, v = ((int)(now_s.p[p] + 0.5f) + (c > 0 ? 1 : -1) + n) % n;
         now_s.p[p] = target.p[p] = (float)v;
-    } else set_par(p, now_s.p[p] + (float)c * step);
+    } else set_par(p, target.p[p] + (float)c * step);
     hud_par(p);
 }
 
@@ -642,7 +642,7 @@ int pf_app_frame(const pf_input_t *in, uint32_t ms)
                 scene_t keep = scenes[i];
                 uint8_t was = rec.mine[i];
                 int rc;
-                scenes[i] = now_s;
+                scenes[i] = target;            /* (where the knobs are, not mid-glide) */
                 rec.mine[i] = 1;
                 rc = scenes_save();
                 if (rc) { scenes[i] = keep; rec.mine[i] = was; }   /* not in the flash: not stored at all */
@@ -719,17 +719,20 @@ int pf_app_frame(const pf_input_t *in, uint32_t ms)
     if (in->enc[E_ALGO] && PAGES[page].algo != NO) turn_at(PAGES[page].algo, in->enc[E_ALGO], 4);
     if (in->enc[E_PRESETS] && PAGES[page].presets != NO) turn_at(PAGES[page].presets, in->enc[E_PRESETS], 5);
 
-    /* the glide to a recalled scene: ~0.5 s (numbers only; choices jumped) */
-    if (gliding) {
+    /* the numbers glide to where they are set: a recalled scene in ~0.5 s, a knob or CC in ~120 ms (so a knob's
+     * steps flow into each other); choices and whole numbers jump */
+    {
+        const float kk = gliding ? 0.12f : 1.0f - pl_expf(-dt / 0.12f);
         float diff = 0.0f;
         int p;
         for (p = 0; p < PF_NP; p++) {
             float a = now_s.p[p], b = target.p[p];
             if (pf_param[p].kind != PK_F) { now_s.p[p] = b; continue; }
-            now_s.p[p] = a + 0.12f * (b - a);
+            if (a == b) continue;
             diff += pl_absf(b - a);
+            now_s.p[p] = pl_absf(b - a) < 1e-4f * (pf_param[p].hi - pf_param[p].lo) ? b : a + kk * (b - a);
         }
-        if (diff < 0.002f) { now_s = target; gliding = 0; }
+        if (gliding && diff < 0.002f) { now_s = target; gliding = 0; }
     }
 
     /* the input's kicks */
@@ -784,7 +787,7 @@ static void heading(const char *a, const char *b, int y)
 static void value_bar(int p, int x, int y, int w)
 {
     const pf_param_t *q = &pf_param[p];
-    float v = now_s.p[p], t = pl_clampf((v - q->lo) / (q->hi - q->lo), 0.0f, 1.0f);
+    float v = target.p[p], t = pl_clampf((v - q->lo) / (q->hi - q->lo), 0.0f, 1.0f);
     int n = (int)(q->hi - q->lo) + 1, i;
     if (q->kind == PK_I && n <= 9) {                   /* few steps: one cell each */
         int cw = (w + 2) / n, k = (int)(v - q->lo + 0.5f);
