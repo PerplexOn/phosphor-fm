@@ -279,6 +279,16 @@ function blend(a, b, t) {
     async start() {
       if (!gl) return;
       this.busy = true; $("rec").classList.add("busy");
+      this.handle = null;
+      if (window.showSaveFilePicker && !matchMedia("(pointer: coarse)").matches) {   // desktop Chrome/Edge: ask where to put it (before anything else: needs the click)
+        try {
+          this.handle = await showSaveFilePicker({ suggestedName: this.fileName("mp4"), startIn: "videos", id: "phosphor-fm", types: [{ description: "MP4 video", accept: { "video/mp4": [".mp4"] } }] });
+        } catch (e) {
+          this.busy = false; $("rec").classList.remove("busy");
+          if (e.name !== "AbortError") showNote("Could not open the save dialog: " + (e.message || e));
+          return;   // cancelled: no recording
+        }
+      }
       const w = cv.width & ~1, h = cv.height & ~1, br = this.bitrate(w, h);
       try {
         if (window.VideoEncoder && window.VideoFrame) {
@@ -349,9 +359,18 @@ function blend(a, b, t) {
       Object.assign(this, { kind: "", enc: null, muxer: null, mr: null, parts: null });
       this.busy = false; $("rec").classList.remove("busy"); status();
     },
-    async save(blob) {                             // iPad: the share sheet (Save Video); elsewhere a download
+    fileName(ext) {
       const d = new Date(), z = (n) => String(n).padStart(2, "0");
-      const name = "Phosphor FM " + d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + " " + z(d.getHours()) + "-" + z(d.getMinutes()) + "-" + z(d.getSeconds()) + "." + this.ext;
+      return "Phosphor FM " + d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + " " + z(d.getHours()) + "-" + z(d.getMinutes()) + "-" + z(d.getSeconds()) + "." + ext;
+    },
+    async save(blob) {                             // desktop Chrome/Edge: into the file chosen at the start; iPad: share sheet; else a download
+      const name = this.fileName(this.ext);
+      if (this.handle && this.ext === "mp4") {
+        try {
+          const w = await this.handle.createWritable(); await w.write(blob); await w.close();
+          showNote("Saved: " + this.handle.name + " (" + (blob.size / 1048576).toFixed(1) + " MB)"); return;
+        } catch (e) { showNote("Could not write the file (" + (e.message || e) + "), downloading instead"); }
+      }
       const file = new File([blob], name, { type: blob.type });
       const touch = matchMedia("(pointer: coarse)").matches;
       if (touch && navigator.canShare && navigator.canShare({ files: [file] })) {

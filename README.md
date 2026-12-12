@@ -100,7 +100,7 @@ glows in the phosphor of the tube on show.
 Recording takes only the picture, never the controls: H.264 in an MP4 at about 0.065 bit a pixel (~8 Mbit/s,
 ~60 MB a minute at 1080p60), through WebCodecs and [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) (loaded from
 jsDelivr when a recording starts) in Chrome, Edge, Safari 16.4+ and iPadOS; elsewhere the browser's MediaRecorder
-(MP4 where it can, else WebM). On iPad the file goes to the share sheet (Save Video), elsewhere to downloads. The build checks its decoder against the firmware's encoder
+(MP4 where it can, else WebM). On iPad the file goes to the share sheet (Save Video), on desktop Chrome and Edge a save dialog opens when you press REC (you pick the folder and name), elsewhere the file goes to downloads. The build checks its decoder against the firmware's encoder
 (`node viewer/test-params.mjs host/viewer-data`). The page says hello once a second; the FM-1 then
 sends the beam engine's state every logical frame (62.5 a second, ~190 bytes: `F0 7D 'F' 'S' 32 02 …`, see
 `app/pf_synth.h`). The page's beam engine follows `app/pf_synth.c` line by line; change both together and raise
