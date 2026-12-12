@@ -144,26 +144,61 @@ static float gate(float u, float phZ)
     return 1.0f - P(zg) * (1.0f - smooth(P(zw) - 0.06f, P(zw) + 0.06f, 0.5f + 0.5f * osc((int)P(zs), TAU * roundf_(P(zr)) * u + phZ, 7)));
 }
 
-/* one copy of the path at time t2 */
-static void trace(int cnt, float t2, float bright, float ang, int mirror)
-{
-    const float dispK = P(disp) * (1.0f + levR * 1.2f + kickR * 0.8f);
-    const float phX = TAU * P(xd) * t2 * 0.25f, phY = TAU * P(yd) * t2 * 0.25f, phZ = TAU * P(zd) * t2 * 0.5f;
-    const float phM = TAU * P(md) * t2 * 0.25f, ft = t2 * P(fs) * 1.5f;
-    const float xr = roundf_(P(xr)), yr = roundf_(P(yr)), mr = roundf_(P(mr));
-    const int xs = (int)P(xs), ys = (int)P(ys), ms = (int)P(ms);
+/* one copy of the path at time t2, made a few points at a time (trace_begin, then trace_step until it says done):
+ * the same points in the same order as all at once, so the main loop never waits long for it */
+static struct {
     copy_t c;
+    float dispK, phX, phY, phZ, phM, ft, xr, yr, mr;
+    int xs, ys, ms, scan, cnt, L, passes, per1, k, n;
+} T;
+
+static void trace_begin(int cnt, float t2, float bright, float ang, int mirror)
+{
+    copy_t *c = &T.c;
     float a3 = P(tilt) * 1.1f + TAU * P(rx) * t2 * 0.05f, b3 = TAU * P(ry) * t2 * 0.05f;
-    int i;
-    c.ca = cosr(a3); c.sa = sinr(a3); c.cb = cosr(b3); c.sb = sinr(b3);
-    c.per = P(persp);
-    c.sz = P(size) * (1.0f + kickR * 0.12f);
-    c.rc = cosr(ang); c.rs = sinr(ang);
-    c.mirror = mirror;
-    c.bright = bright;
-    switch ((int)P(scan)) {
+    T.dispK = P(disp) * (1.0f + levR * 1.2f + kickR * 0.8f);
+    T.phX = TAU * P(xd) * t2 * 0.25f; T.phY = TAU * P(yd) * t2 * 0.25f; T.phZ = TAU * P(zd) * t2 * 0.5f;
+    T.phM = TAU * P(md) * t2 * 0.25f; T.ft = t2 * P(fs) * 1.5f;
+    T.xr = roundf_(P(xr)); T.yr = roundf_(P(yr)); T.mr = roundf_(P(mr));
+    T.xs = (int)P(xs); T.ys = (int)P(ys); T.ms = (int)P(ms);
+    c->ca = cosr(a3); c->sa = sinr(a3); c->cb = cosr(b3); c->sb = sinr(b3);
+    c->per = P(persp);
+    c->sz = P(size) * (1.0f + kickR * 0.12f);
+    c->rc = cosr(ang); c->rs = sinr(ang);
+    c->mirror = mirror;
+    c->bright = bright;
+    T.scan = (int)P(scan);
+    T.cnt = cnt;
+    T.k = 0;
+    switch (T.scan) {
+    case SC_VECTOR: T.n = cnt + 1; break;
+    case SC_RASTER:
+    case SC_GRID:
+        T.L = (int)roundf_(P(lines));
+        T.passes = T.scan == SC_GRID ? 2 : 1;
+        T.per1 = cnt / (T.L * T.passes);
+        if (T.per1 < 8) T.per1 = 8;
+        T.n = T.passes * T.L * T.per1;
+        break;
+    default:
+        T.L = (int)roundf_(P(lines) * 0.5f);
+        if (T.L < 2) T.L = 2;
+        T.n = cnt + 1;
+        break;
+    }
+}
+
+static int trace_step(int budget)        /* 1: this copy is done */
+{
+    const copy_t *c = &T.c;
+    const float dispK = T.dispK, phX = T.phX, phY = T.phY, phZ = T.phZ, phM = T.phM, ft = T.ft;
+    const float xr = T.xr, yr = T.yr, mr = T.mr;
+    const int xs = T.xs, ys = T.ys, ms = T.ms, cnt = T.cnt;
+    int end = pl_mini(T.n, T.k + budget), k;
+    switch (T.scan) {
     case SC_VECTOR:
-        for (i = 0; i <= cnt; i++) {
+        for (k = T.k; k < end; k++) {
+            int i = k;
             float u = (float)i / (float)cnt, m = osc(ms, TAU * mr * u + phM, 3);
             float x = P(xa) * osc(xs, TAU * xr * u + phX + P(xf) * 4.0f * m, 0);
             float y = P(ya) * osc(ys, TAU * yr * u + phY + P(yf) * 4.0f * m, 5);
@@ -174,60 +209,79 @@ static void trace(int cnt, float t2, float bright, float ang, int mirror)
                 y *= rr;
                 z *= 1.0f - P(zmod) + P(zmod) * f;
             }
-            put(&c, x, y, z, P(ma) * m * 0.7f);
+            put(c, x, y, z, P(ma) * m * 0.7f);
         }
         break;
     case SC_RASTER:
     case SC_GRID: {
-        int L = (int)roundf_(P(lines)), passes = (int)P(scan) == SC_GRID ? 2 : 1, j, pass;
-        int per1 = cnt / (L * passes);
-        if (per1 < 8) per1 = 8;
-        for (pass = 0; pass < passes; pass++)
-            for (j = 0; j < L; j++) {
-                float yl = 1.0f - 2.0f * ((float)j + 0.5f) / (float)L;
-                float shift = P(xa) * 0.15f * osc(xs, TAU * xr * (float)j / (float)L + phX, 0);
-                for (i = 0; i < per1; i++) {
-                    float u = (float)i / (float)(per1 - 1), xl = 2.0f * u - 1.0f + shift;
-                    float px = pass ? yl : xl, py = pass ? xl : yl, f = field(px, py, ft);
-                    float m = osc(ms, TAU * mr * u + phM, 3);
-                    float wave = P(ya) * 0.25f * osc(ys, TAU * yr * u + phY + P(yf) * 4.0f * m, 5);
-                    float lift = dispK * 0.35f * (f - 0.5f) + wave;
-                    float z = gate(u, phZ) * (1.0f - P(zmod) + P(zmod) * f);
-                    if (pass) put(&c, px + lift, py, z, P(ma) * m * 0.5f);
-                    else put(&c, px, py + lift, z, P(ma) * m * 0.5f + lift * P(tilt) * 1.5f);
-                }
-                blank();
-            }
+        const int L = T.L, per1 = T.per1;
+        for (k = T.k; k < end; k++) {
+            int i = k % per1, j = (k / per1) % L, pass = k / (per1 * L);
+            float yl = 1.0f - 2.0f * ((float)j + 0.5f) / (float)L;
+            float shift = P(xa) * 0.15f * osc(xs, TAU * xr * (float)j / (float)L + phX, 0);
+            float u = (float)i / (float)(per1 - 1), xl = 2.0f * u - 1.0f + shift;
+            float px = pass ? yl : xl, py = pass ? xl : yl, f = field(px, py, ft);
+            float m = osc(ms, TAU * mr * u + phM, 3);
+            float wave = P(ya) * 0.25f * osc(ys, TAU * yr * u + phY + P(yf) * 4.0f * m, 5);
+            float lift = dispK * 0.35f * (f - 0.5f) + wave;
+            float z = gate(u, phZ) * (1.0f - P(zmod) + P(zmod) * f);
+            if (pass) put(c, px + lift, py, z, P(ma) * m * 0.5f);
+            else put(c, px, py + lift, z, P(ma) * m * 0.5f + lift * P(tilt) * 1.5f);
+            if (i == per1 - 1) blank();
+        }
     } break;
     default: {                           /* POLAR: a spiral of rings */
-        int L = (int)roundf_(P(lines) * 0.5f);
-        if (L < 2) L = 2;
-        for (i = 0; i <= cnt; i++) {
+        const int L = T.L;
+        for (k = T.k; k < end; k++) {
+            int i = k;
             float u = (float)i / (float)cnt, th = TAU * (float)L * u, m = osc(ms, TAU * mr * u + phM, 3);
             float r = (0.05f + u * 0.92f) * (1.0f + P(xa) * 0.25f * osc(xs, xr * th + phX + P(xf) * 4.0f * m, 0));
             float t3 = th + P(ya) * 0.6f * osc(ys, TAU * yr * u + phY, 5);
             float x = r * cosr(t3), y = r * sinr(t3), f = field(x, y, ft), rr = 1.0f + dispK * 0.25f * (f - 0.5f);
-            put(&c, x * rr, y * rr, gate(u, phZ) * (1.0f - P(zmod) + P(zmod) * f), P(ma) * m * 0.6f);
+            put(c, x * rr, y * rr, gate(u, phZ) * (1.0f - P(zmod) + P(zmod) * f), P(ma) * m * 0.6f);
         }
     } break;
     }
+    T.k = end;
+    if (T.k < T.n) return 0;
     blank();
+    return 1;
 }
 
-static void make_path(void)
+/* the copies, in order: echoes oldest first, then the symmetry turns, then the mirror */
+static struct { int sym, mir, ech, cnt, e, s, m, live; } PC;
+
+static void path_begin(void)
 {
-    int sym = pl_clampi((int)roundf_(P(sym)), 1, 8), mir = P(mir) >= 0.5f ? 2 : 1, ech = pl_clampi((int)roundf_(P(echo)), 0, 4), e, s, m;
-    int copies = sym * mir * (ech + 1), cnt = NPATH / copies - 40;
-    if (cnt < 60) cnt = 60;
+    PC.sym = pl_clampi((int)roundf_(P(sym)), 1, 8);
+    PC.mir = P(mir) >= 0.5f ? 2 : 1;
+    PC.ech = pl_clampi((int)roundf_(P(echo)), 0, 4);
+    PC.cnt = NPATH / (PC.sym * PC.mir * (PC.ech + 1)) - 40;
+    if (PC.cnt < 60) PC.cnt = 60;
+    PC.e = PC.ech; PC.s = 0; PC.m = 0; PC.live = 0;
     npath = 0;
-    for (e = ech; e >= 0; e--)
-        for (s = 0; s < sym; s++)
-            for (m = 0; m < mir; m++) {
-                float b = 1.0f;
-                int k;
-                for (k = 0; k < e; k++) b *= 0.6f;
-                trace(cnt, tt - (float)e * P(edel) * 0.6f, b, TAU * (float)s / (float)sym, m == 1);
-            }
+}
+
+static int path_step(int budget)         /* 1: the whole path is there */
+{
+    while (budget > 0) {
+        int before;
+        if (!PC.live) {
+            float b = 1.0f;
+            int k;
+            if (PC.e < 0) return 1;
+            for (k = 0; k < PC.e; k++) b *= 0.6f;
+            trace_begin(PC.cnt, tt - (float)PC.e * P(edel) * 0.6f, b, TAU * (float)PC.s / (float)PC.sym, PC.m == 1);
+            PC.live = 1;
+        }
+        before = T.k;
+        if (trace_step(budget)) {
+            PC.live = 0;
+            if (++PC.m >= PC.mir) { PC.m = 0; if (++PC.s >= PC.sym) { PC.s = 0; PC.e--; } }
+        }
+        budget -= T.k - before + 1;
+    }
+    return PC.e < 0 && !PC.live;
 }
 
 /* the exposure: where the path crowds, each point gives less light (the 90th percentile of a 40 x 40 grid) */
@@ -259,22 +313,39 @@ static float dgT;                        /* the degauss swirl's own clock */
 
 static inline void splat(float x, float y, uint32_t e)   /* bilinear, into flash and afterglow */
 {
-    float fx = (x * 0.5f + 0.5f) * (float)R - 0.5f, fy = (0.5f - y * 0.5f) * (float)R - 0.5f;
-    int ix = (int)pl_floorf(fx), iy = (int)pl_floorf(fy), k;
-    uint32_t wx = (uint32_t)((fx - (float)ix) * 256.0f), wy = (uint32_t)((fy - (float)iy) * 256.0f), w[4];
-    int idx[4];
+    /* the position in 1/256 pixel (floor, for anything from -4 px on): integer weights, no floor() */
+    const int32_t FX = (int32_t)(((x * 0.5f + 0.5f) * (float)R - 0.5f) * 256.0f + 1024.0f) - 1024;
+    const int32_t FY = (int32_t)(((0.5f - y * 0.5f) * (float)R - 0.5f) * 256.0f + 1024.0f) - 1024;
+    const int ix = FX >> 8, iy = FY >> 8;
+    const uint32_t wx = (uint32_t)FX & 255u, wy = (uint32_t)FY & 255u;
+    uint32_t w[4];
+    uint16_t *fa, *sw;
+    int k;
     if (ix < -1 || iy < -1 || ix >= R || iy >= R) return;
     w[0] = (256u - wx) * (256u - wy); w[1] = wx * (256u - wy); w[2] = (256u - wx) * wy; w[3] = wx * wy;
-    idx[0] = iy * R + ix; idx[1] = idx[0] + 1; idx[2] = idx[0] + R; idx[3] = idx[2] + 1;
+    if (ix >= 0 && iy >= 0 && ix < R - 1 && iy < R - 1) {   /* all four inside: no checks */
+        static const int OFF[4] = {0, 1, R, R + 1};
+        fa = &M.fast[iy * R + ix];
+        sw = &M.slow[sl][iy * R + ix];
+        for (k = 0; k < 4; k++) {
+            uint32_t a = (e * w[k]) >> 16, v;
+            v = fa[OFF[k]] + a;
+            fa[OFF[k]] = (uint16_t)(v > 65535u ? 65535u : v);
+            v = sw[OFF[k]] + (a * 218u >> 8);         /* (x 0.85, as the viewer's g channel) */
+            sw[OFF[k]] = (uint16_t)(v > 65535u ? 65535u : v);
+        }
+        return;
+    }
     for (k = 0; k < 4; k++) {
-        int px = ix + (k & 1), py = iy + (k >> 1);
+        int px = ix + (k & 1), py = iy + (k >> 1), i;
         uint32_t a, v;
         if (px < 0 || py < 0 || px >= R || py >= R) continue;
+        i = py * R + px;
         a = (e * w[k]) >> 16;
-        v = M.fast[idx[k]] + a;
-        M.fast[idx[k]] = (uint16_t)(v > 65535u ? 65535u : v);
-        v = M.slow[sl][idx[k]] + (a * 218u >> 8);         /* (x 0.85, as the viewer's g channel) */
-        M.slow[sl][idx[k]] = (uint16_t)(v > 65535u ? 65535u : v);
+        v = M.fast[i] + a;
+        M.fast[i] = (uint16_t)(v > 65535u ? 65535u : v);
+        v = M.slow[sl][i] + (a * 218u >> 8);
+        M.slow[sl][i] = (uint16_t)(v > 65535u ? 65535u : v);
     }
 }
 
@@ -314,7 +385,10 @@ static void beam_points(int upto)
                 y = x * sa + y * ca;
                 x = x2 * (1.0f + dg * 0.06f * sinr(dgT * 0.05f + y * 14.0f));
             }
-            splat(x, y, (uint32_t)(tz * k_e));
+            {
+                uint32_t e = (uint32_t)(tz * k_e);
+                if (e) splat(x, y, e);   /* (no light: nothing to add) */
+            }
             load += t[2] > 0.0f ? t[2] : 0.0f;
         }
         beam.ptx = t[0];
@@ -343,21 +417,24 @@ static void fade_rows(int y0, int y1)
     uint16_t *nw = M.slow[sl ^ 1];
     const uint32_t mixk = (uint32_t)(fbm * 256.0f);
     int x, y;
+    /* the feedback's source point, in 16.16 pixels: a straight line along each row, so one add a pixel */
+    const int32_t dpx = (int32_t)(ca * iz * 65536.0f), dpy = (int32_t)(sa * iz * 65536.0f);
+    const int32_t plo = -32768, phi = R * 65536 - 32768;
     for (y = y0; y < y1; y++) {
         float v = 1.0f - ((float)y + 0.5f) / (float)R, qy = v - 0.5f;   /* (uv: y up, as the viewer) */
-        for (x = 0; x < R; x++) {
+        float qx0 = 0.5f / (float)R - 0.5f;
+        float sx0 = (ca * qx0 + sa * qy) * iz + 0.5f - shx, sy0 = (-sa * qx0 + ca * qy) * iz + 0.5f - shy;
+        int32_t PX = (int32_t)((sx0 * (float)R - 0.5f) * 65536.0f), PY = (int32_t)(((1.0f - sy0) * (float)R - 0.5f) * 65536.0f);
+        for (x = 0; x < R; x++, PX += dpx, PY += dpy) {
             int i = y * R + x;
             uint32_t fa = M.fast[i], sw = old[i], b;
             if (S.clr) { M.fast[i] = 0; nw[i] = 0; M.burn[i] = 0; continue; }
             if (mixk) {                  /* the feedback: the afterglow seen again, zoomed, turned, shifted */
-                float qx = ((float)x + 0.5f) / (float)R - 0.5f;
-                float sx = (ca * qx + sa * qy) * iz + 0.5f - shx, sy = (-sa * qx + ca * qy) * iz + 0.5f - shy;
                 uint32_t fb = 0;
-                if (sx >= 0.0f && sx <= 1.0f && sy >= 0.0f && sy <= 1.0f) {
-                    float px = sx * (float)R - 0.5f, py = (1.0f - sy) * (float)R - 0.5f;
-                    int ix = (int)pl_floorf(px), iy = (int)pl_floorf(py);
-                    uint32_t wx = (uint32_t)((px - (float)ix) * 256.0f), wy = (uint32_t)((py - (float)iy) * 256.0f);
-                    int x0 = pl_clampi(ix, 0, R - 1), x1 = pl_clampi(ix + 1, 0, R - 1), ya = pl_clampi(iy, 0, R - 1), yb = pl_clampi(iy + 1, 0, R - 1);
+                if (PX >= plo && PX <= phi && PY >= plo && PY <= phi) {
+                    int ix = PX >> 16, iy = PY >> 16;
+                    uint32_t wx = (uint32_t)(PX >> 8) & 255u, wy = (uint32_t)(PY >> 8) & 255u;
+                    int x0 = ix < 0 ? 0 : ix, x1 = ix + 1 > R - 1 ? R - 1 : ix + 1, ya = iy < 0 ? 0 : iy, yb = iy + 1 > R - 1 ? R - 1 : iy + 1;
                     uint32_t t0 = old[ya * R + x0] * (256u - wx) + old[ya * R + x1] * wx;
                     uint32_t t1 = old[yb * R + x0] * (256u - wx) + old[yb * R + x1] * wx;
                     fb = (t0 * (256u - wy) + t1 * wy) >> 16;
@@ -439,8 +516,27 @@ static void glass_map(void)
 }
 
 /* the tone: the brightest channel compressed, the hue kept (no white-out) */
-static float tone_k(float m) { float t = 1.0f - pl_expf(-m * 1.15f); return m > 1e-5f ? t / m : 1.15f; }
+static float tone_k_exact(float m) { float t = 1.0f - pl_expf(-m * 1.15f); return m > 1e-5f ? t / m : 1.15f; }
+/* the same from a table (0..16 in 64ths, linear between): no exp and no division a pixel; off by < 1e-5 */
+#define TONE_N 1024
+static float tone_tab[TONE_N + 2];
+static void tone_init(void)
+{
+    int i;
+    for (i = 0; i <= TONE_N + 1; i++) tone_tab[i] = tone_k_exact((float)i / 64.0f);
+}
+static inline float tone_k(float m)
+{
+    float x = m * 64.0f, t;
+    int i;
+    if (!(x < (float)TONE_N)) return tone_k_exact(m);
+    if (x < 0.0f) x = 0.0f;
+    i = (int)x;
+    t = x - (float)i;
+    return tone_tab[i] + (tone_tab[i + 1] - tone_tab[i]) * t;
+}
 
+#define DARK565 0x0020u                  /* (0.012, 0.02, 0.016) as RGB565: the glass where nothing is lit */
 static void tube_rows(int y0, int y1)
 {
     const int tube = (int)P(tube);
@@ -455,6 +551,11 @@ static void tube_rows(int y0, int y1)
             float fa, so, g, rr, gg, bb, mx, k, bu;
             uint32_t r5, g6, b5;
             if (!m || (blk_now && S.clr)) { o[i] = 0; continue; }   /* (blackout: black glass too) */
+            if (tube != TU_P22 && !M.fast[s] && !sw[s] && !M.burn[s] && !glow[(s / R >> 1) * G2 + (s % R >> 1)]) {
+                aeHist[0]++;                 /* nothing lit here: what the sum below gives for zero, at once */
+                o[i] = DARK565;
+                continue;
+            }
             fa = (float)M.fast[s] * ex;
             so = (float)sw[s] * ex;
             g = (float)glow[(s / R >> 1) * G2 + (s % R >> 1)] * ex;
@@ -525,7 +626,7 @@ static void auto_exposure(void)
 }
 
 /* ------------------------------------------------------------------ a picture in steps */
-enum { ST_FADE, ST_PATH, ST_BEAM, ST_GLOW, ST_TUBE, ST_DONE };
+enum { ST_FADE, ST_PATH, ST_BEAM, ST_GLOW, ST_TUBE, ST_DONE, ST_EXPO, ST_GLASS };
 static int stage, stage_row;
 
 void pf_synth_reset(void)
@@ -538,6 +639,7 @@ void pf_synth_reset(void)
     aeK = 1.0f;
     exK = 1.0f;
     stage = ST_DONE;
+    tone_init();
 }
 
 void pf_synth_begin(const pf_vs_t *src, int n)
@@ -563,21 +665,26 @@ int pf_synth_work(int rows)
         int y1 = pl_mini(R, stage_row + rows * 4);
         fade_rows(stage_row, y1);
         stage_row = y1;
-        if (stage_row >= R) { sl ^= 1; stage = ST_PATH; }
+        if (stage_row >= R) { sl ^= 1; stage = ST_PATH; path_begin(); }
         return 0;
     }
-    case ST_PATH:
-        make_path();
+    case ST_PATH:                        /* (path_begin when the fade starts) */
+        if (path_step(rows * 120)) stage = ST_EXPO;
+        return 0;
+    case ST_EXPO:
         exposure();
         beam_i = 0;
         stage = ST_BEAM;
         return 0;
     case ST_BEAM:
-        beam_points(beam_i + rows * 160);
+        beam_points(beam_i + rows * 60);
         if (beam_i >= npath) { stage = ST_GLOW; }
         return 0;
     case ST_GLOW:
         glow_make();
+        stage = ST_GLASS;
+        return 0;
+    case ST_GLASS:
         glass_map();
         stage = ST_TUBE;
         stage_row = 0;
@@ -594,6 +701,7 @@ int pf_synth_work(int rows)
 }
 
 void pf_synth_show(void) { cur ^= 1; }
+int pf_synth_stage(void) { return stage; }
 
 void pf_synth_frame(const pf_vs_t *s, int n)
 {

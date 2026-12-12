@@ -18,6 +18,30 @@
 #include <time.h>
 #include <sys/stat.h>
 #include "../app/pf_app.h"
+#include <time.h>
+int pf_synth_stage(void);
+/* profile: per stage the total and the longest single step; per picture the total */
+static double prof_tot[8], prof_max[8], prof_pic, prof_pic_sum, prof_pic_max, prof_n;
+static float prof_steps[8][200000];
+static int prof_ns[8];
+static void prof_add(int st, double us)
+{
+    prof_tot[st] += us;
+    if (us > prof_max[st]) prof_max[st] = us;
+    prof_pic += us;
+    if (prof_ns[st] < 200000) prof_steps[st][prof_ns[st]++] = (float)us;
+}
+static int fcmp(const void *a, const void *b) { float x = *(const float *)a, y = *(const float *)b; return (x > y) - (x < y); }
+static float p99(int st) { if (!prof_ns[st]) return 0; qsort(prof_steps[st], (size_t)prof_ns[st], sizeof(float), fcmp); return prof_steps[st][prof_ns[st] * 99 / 100]; }
+static void prof_frame(void) { prof_pic_sum += prof_pic; if (prof_pic > prof_pic_max) prof_pic_max = prof_pic; prof_pic = 0; prof_n++; }
+static void prof_print(void)
+{
+    static const char *const N[8] = {"fade", "path", "beam", "glow", "tube", "done", "expo", "glass"};
+    int i;
+    if (!getenv("PROFILE") || prof_n < 1) return;
+    fprintf(stderr, "profile: %.0f pictures, mean %.0f us, worst %.0f us\n", prof_n, prof_pic_sum / prof_n, prof_pic_max);
+    for (i = 0; i < 8; i++) if (i != 5) fprintf(stderr, "  %-5s mean %6.0f us/picture, step p99 %5.0f us, %5.1f steps/picture\n", N[i], prof_tot[i] / prof_n, (double)p99(i), prof_ns[i] / prof_n);
+}
 #include "../app/pf_synth.h"
 
 uint32_t pf_app_frames(void);
@@ -97,7 +121,16 @@ static void frame(void)
     if (pf_app_frame(&in, ms) && ++frames_seen % (uint32_t)draw_every == 0u) {
         clock_t c0 = clock();
         pf_frame_begin();
-        while (!pf_frame_work(4)) {}
+        for (;;) {                                   /* each step's time, by stage (PROFILE=1) */
+            int st = pf_synth_stage(), done;
+            struct timespec t0, t1;
+            clock_gettime(CLOCK_MONOTONIC, &t0);
+            done = pf_frame_work(4);
+            clock_gettime(CLOCK_MONOTONIC, &t1);
+            prof_add(st, (double)(t1.tv_sec - t0.tv_sec) * 1e6 + (double)(t1.tv_nsec - t0.tv_nsec) / 1e3);
+            if (done) break;
+        }
+        prof_frame();
         pf_frame_show();
         pf_render_rows(&screen[pf_dirty_y0 * PF_W], pf_dirty_y0, pf_dirty_y1 - pf_dirty_y0 + 1);
         render_s += (double)(clock() - c0) / CLOCKS_PER_SEC;
@@ -274,5 +307,6 @@ int main(int argc, char **argv)
            (double)peak, nan_seen, (unsigned)pf_app_frames());
     if (nan_seen) fails++;
     printf(fails ? "FAILED (%d)\n" : "ok\n", fails);
+    prof_print();
     return fails ? 1 : 0;
 }
