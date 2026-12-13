@@ -135,7 +135,8 @@
   #manual .two h2 { margin-top: 46px; }
   #manual .end { margin-top: 48px; color: var(--dim); font-size: 13px; }
   #manual a { color: var(--ph); text-underline-offset: 3px; }
-  #openMan { margin-top: 2px; }
+  #links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 2px; }
+  a.tag { text-decoration: none; }
   @media (max-width: 760px) {
     #manual dl, #manual .two { grid-template-columns: minmax(0, 1fr); }
     #manual dl > div { grid-template-columns: 7.5em minmax(0, 1fr); }
@@ -160,7 +161,11 @@
   <div id="go">
     <button class="tag big primary" id="connect" data-caps="CONNECT" aria-label="Connect to the FM-1"></button>
     <p id="note">Until the FM-1 streams, its eight scenes play as a demo.</p>
-    <button class="tag" id="openMan" data-caps="MANUAL" aria-haspopup="dialog" aria-controls="manual"></button>
+    <div id="links">
+      <button class="tag" id="openMan" data-caps="MANUAL" aria-haspopup="dialog" aria-controls="manual"></button>
+      <a class="tag" href="https://thefirmwarehub.com/firmware/phosphorfm/" target="_blank" rel="noopener" data-caps="FIRMWARE HUB" aria-label="Phosphor FM on The Firmware Hub (opens in a new tab)"></a>
+      <a class="tag" href="https://github.com/PerplexOn/phosphor-fm" target="_blank" rel="noopener" data-caps="GITHUB" aria-label="Phosphor FM on GitHub (opens in a new tab)"></a>
+    </div>
   </div>
   <div id="legend">
     <div><span class="k" data-caps="USB"></span><p>The FM-1 with Phosphor FM on a cable. <span>Your monitor or projector goes on the device that shows this page.</span></p></div>
@@ -178,6 +183,8 @@
     <button class="tag" id="rec" aria-pressed="false" aria-label="Record the picture as MP4" title="Record the picture as an MP4 video (R)"><span class="dot"></span><span data-caps="REC"></span></button>
     <button class="tag" id="full" data-caps="FULL" title="Full screen (F)"></button>
     <button class="tag" id="openMan2" data-caps="MANUAL" title="The manual (M)" aria-haspopup="dialog" aria-controls="manual"></button>
+    <a class="tag" href="https://thefirmwarehub.com/firmware/phosphorfm/" target="_blank" rel="noopener" data-caps="HUB" title="Phosphor FM on The Firmware Hub" aria-label="Phosphor FM on The Firmware Hub (opens in a new tab)"></a>
+    <a class="tag" href="https://github.com/PerplexOn/phosphor-fm" target="_blank" rel="noopener" data-caps="GITHUB" title="Phosphor FM on GitHub" aria-label="Phosphor FM on GitHub (opens in a new tab)"></a>
   </span>
 </div>
 <div id="manual" role="dialog" aria-modal="true" aria-labelledby="manTitle" tabindex="-1">
