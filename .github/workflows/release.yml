@@ -31,7 +31,7 @@ jobs:
           ./sim t_fx.txt out
           cc -O2 -std=gnu99 -Wall -Wextra -Wshadow -Werror -I../app -o mirror_test mirror_test.c ../app/pf_synth.c -lm
           mkdir -p viewer-data && ./mirror_test viewer-data
-          cd .. && node viewer/test-params.mjs host/viewer-data
+          cd .. && node docs/test-params.mjs host/viewer-data
       - name: JieLi toolchain and AC79 SDK (cached)
         uses: actions/cache@v5
         with:

@@ -39,7 +39,7 @@ typedef struct { float p[PF_NP]; } scene_t;
 static scene_t now_s, target;            /* the knobs now; where a recalled scene glides to */
 static int gliding;
 
-/* ------------------------------------------------------------------ the scenes (viewer/beam.html's SCENES) */
+/* ------------------------------------------------------------------ the scenes (docs/beam.html's SCENES) */
 #define NSCENE 8
 typedef struct { uint8_t id; float v; } ov_t;
 #define END {255, 0.0f}
@@ -364,7 +364,7 @@ static float rnd(float lo, float hi) { return lo + (hi - lo) * pl_rng_unit(&rng)
 static int rndi(int lo, int hi) { return pl_rng_range(&rng, lo, hi); }
 static int coin(float p) { return pl_rng_unit(&rng) < p; }
 
-/* the dice (viewer/beam.html's dice): a new patch with taste; TUBE's REACT and the SPEED stay */
+/* the dice (docs/beam.html's dice): a new patch with taste; TUBE's REACT and the SPEED stay */
 static void dice(void)
 {
     static const uint8_t RAT[] = {1, 2, 3, 4, 5, 6, 7};

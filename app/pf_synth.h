@@ -10,8 +10,8 @@
  *
  * pf_vs_t is one frame's state: the patch (PF_NP values, in the order of PF_PARAMS), the scene's time, the input's
  * level, highs, kick and waveform, the degauss coil. The FM-1 renders it at PF_RES x PF_RES; the HD viewer
- * (viewer/index.html, fm1-mirror phosphor.html) receives it and draws the same path in WebGL at the screen's size.
- * Both follow viewer/beam.html, the design prototype; keep the three in step (PF_PACK_VERSION guards the format).
+ * (docs/index.html, fm1-mirror phosphor.html) receives it and draws the same path in WebGL at the screen's size.
+ * Both follow docs/beam.html, the design prototype; keep the three in step (PF_PACK_VERSION guards the format).
  *
  * Coordinates: the beam's (x, y) span -1..1, y up, (0, 0) the centre. */
 #ifndef PF_SYNTH_H

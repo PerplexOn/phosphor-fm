@@ -20,7 +20,7 @@ jobs:
           ./sim t_fx.txt out
           cc -O2 -std=gnu99 -Wall -Wextra -Wshadow -Werror -I../app -o mirror_test mirror_test.c ../app/pf_synth.c -lm
           mkdir -p viewer-data && ./mirror_test viewer-data
-          cd .. && node viewer/test-params.mjs host/viewer-data
+          cd .. && node docs/test-params.mjs host/viewer-data
       - uses: actions/upload-artifact@v5
         with:
           name: phosphor-fm-screenshots

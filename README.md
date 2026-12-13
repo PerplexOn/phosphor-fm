@@ -94,9 +94,10 @@ the P22 guns apart, a kick punches the size, the feedback zoom and the sag.
 
 ## HD output
 
-The output page is `viewer/index.html` in this repository (the same page is
-[fm1-mirror's `phosphor.html`](https://github.com/PerplexOn/fm1-mirror); its `index.html` switches there). Open it
-in Chrome/Edge or, on iPad, in the MIDIWeb Browser app. Controls: SQUARE (the FM-1's square tube or the whole
+The output page is `docs/index.html` in this repository, published with GitHub Pages
+(Settings > Pages > Deploy from a branch > `main` / `/docs`) at **https://perplexon.github.io/phosphor-fm/**. (The
+same page is also [fm1-mirror's `phosphor.html`](https://github.com/PerplexOn/fm1-mirror); its `index.html` switches
+there.) Open it in Chrome/Edge or, on iPad, in the MIDIWeb Browser app. Controls: SQUARE (the FM-1's square tube or the whole
 screen), CRT (the FM-1's scanlines), REC (records the picture as an MP4 video), FULL; on a Mac the keys S, C, R, F,
 H (hide). Without an FM-1 it plays the eight scenes in turn. The page uses the firmware's own block capitals and
 glows in the phosphor of the tube on show.
@@ -105,10 +106,10 @@ Recording takes only the picture, never the controls: H.264 in an MP4 at about 0
 ~60 MB a minute at 1080p60), through WebCodecs and [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) (loaded from
 jsDelivr when a recording starts) in Chrome, Edge, Safari 16.4+ and iPadOS; elsewhere the browser's MediaRecorder
 (MP4 where it can, else WebM). On iPad the file goes to the share sheet (Save Video), on desktop Chrome and Edge a save dialog opens when you press REC (you pick the folder and name), elsewhere the file goes to downloads. The build checks its decoder against the firmware's encoder
-(`node viewer/test-params.mjs host/viewer-data`). The page says hello once a second; the FM-1 then
+(`node docs/test-params.mjs host/viewer-data`). The page says hello once a second; the FM-1 then
 sends the beam engine's state every logical frame (62.5 a second, ~190 bytes: `F0 7D 'F' 'S' 32 02 …`, see
 `app/pf_synth.h`). The page's beam engine follows `app/pf_synth.c` line by line; change both together and raise
-`PF_PACK_VERSION`. `viewer/beam.html` is the same engine with its own controls, for patching without an FM-1.
+`PF_PACK_VERSION`. `docs/beam.html` is the same engine with its own controls, for patching without an FM-1.
 Old pixel viewers still get the screen in pfkellogg's row format (slowly).
 
 ## Building

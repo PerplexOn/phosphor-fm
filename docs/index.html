@@ -126,7 +126,7 @@
 "use strict";
 /* Phosphor FM HD output. The FM-1 draws with a simulated electron beam (app/pf_synth.c) and sends the beam engine's
  * state every logical frame (62.5 a second) as SysEx over USB-MIDI; this page draws the same beam, on the same
- * phosphor, at the screen's resolution in WebGL2. The engine follows pf_synth.c and viewer/beam.html line by line
+ * phosphor, at the screen's resolution in WebGL2. The engine follows pf_synth.c and docs/beam.html line by line
  * (keep them in step; PF_PACK_VERSION guards the format).
  *   hello   F0 7D 'F' 'S' 30 F7   about once a second; the FM-1 streams for 3 s after each
  *   state   F0 7D 'F' 'S' 32 ver f_lo f_hi {v_lo v_hi} x 92 F7
@@ -210,7 +210,7 @@ function blend(a, b, t) {
 }
 // ------------------------------------------------------------------------------------ DECODER END
 
-// --- the beam engine: pf_synth.c in WebGL, at the screen's resolution (viewer/beam.html is the same engine with
+// --- the beam engine: pf_synth.c in WebGL, at the screen's resolution (docs/beam.html is the same engine with
 // its own controls; keep the three in step) ------------------------------------------------------------------
 {
   const $ = (id) => document.getElementById(id), body = document.body, cv = $("cv");

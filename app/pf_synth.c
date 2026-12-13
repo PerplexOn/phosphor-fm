@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Phosphor FM: the beam engine on the FM-1 (see pf_synth.h). The path and the yoke follow viewer/beam.html's JS
+ * Phosphor FM: the beam engine on the FM-1 (see pf_synth.h). The path and the yoke follow docs/beam.html's JS
  * line by line; the phosphor is three 120 x 120 buffers (flash, afterglow, burn-in; Q12, 4096 = 1.0), the glow a
  * quarter of them blurred, the picture RGB565 in two buffers (the one shown, the next). A picture is made in steps
  * (pf_synth_work): the phosphor fades (and is fed back), the beam writes, the glow, the tube. */

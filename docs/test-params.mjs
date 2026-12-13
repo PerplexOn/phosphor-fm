@@ -1,4 +1,4 @@
-// node viewer/test-params.mjs DIR: the viewer's state decoder against the firmware's encoder; DIR holds test-params.bin
+// node docs/test-params.mjs DIR: the viewer's state decoder against the firmware's encoder; DIR holds test-params.bin
 // and test-params.json, written by host/mirror_test DIR (CI: host/viewer-data)
 import { readFileSync } from "node:fs";
 const html = readFileSync(new URL("index.html", import.meta.url), "utf8");

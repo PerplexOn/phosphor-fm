@@ -23,7 +23,7 @@ and is played with the keys and knobs.
 - **Steady picture:** the picture is computed in small steps, so the keys and knobs stay at 62.5 a second;
   about 85 ms a picture on the FM-1.
 - **HD output:** the FM-1 sends the beam engine's state (about 190 bytes, 62.5 times a second), not pixels; the
-  page `viewer/index.html` draws the same beam in WebGL2 at the screen's resolution, with SQUARE, CRT and FULL,
+  page `docs/index.html` draws the same beam in WebGL2 at the screen's resolution, with SQUARE, CRT and FULL,
   and records the picture as an MP4 (Chrome, Edge, Safari, iPad).
 - USB audio and USB MIDI (clock sets the tempo, notes 36 to 43 pick scenes, CC 20 to 70 are the 51 patch values),
   and the mirror, as in the other FM-1 firmwares. Intro with the tube coming on.
