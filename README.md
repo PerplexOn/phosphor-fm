@@ -9,7 +9,7 @@ tube gives the light its colour, its afterglow, its sag and its burn-in. It is p
 knobs like an instrument, and moved by audio coming in over USB: the sound you play into it stays sound, the
 FM-1 turns it into light. The FM-1 draws the beam itself on its 240 × 240 screen (120 × 120,
 doubled, with scanlines) and streams the beam engine's state to the **HD output** page, which draws the same beam
-in WebGL2 at full resolution: the device that shows the page becomes the video out. The FM-1 itself sends no video signal: connect the monitor or projector to that device.
+in WebGL2 at full resolution, and can **record everything as an MP4 video** (REC): the device that shows the page becomes the video out. The FM-1 itself sends no video signal: connect the monitor or projector to that device.
 
 Built on [PlayLoop FM](https://github.com/PerplexOn/playloop-fm), and through it on
 [Felucca](https://github.com/hugelton/Felucca) / [felucca-bsp](https://github.com/hugelton/felucca-bsp)

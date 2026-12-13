@@ -1,7 +1,7 @@
 {
   "displayname": "Phosphor FM",
   "author": "Perplex On",
-  "what": "A VIDEO synthesizer: it makes no sound of its own, only pictures. Inspired by the 1970s analog video synths (Rutt-Etra), it draws a simulated electron beam on a phosphor tube, played with keys and knobs, optionally moved by audio over USB. Eight scenes, live video effects, HD page in the browser.",
+  "what": "A VIDEO synthesizer: no sound of its own, only pictures. Inspired by 1970s analog video synths (Rutt-Etra), it draws a simulated electron beam on a phosphor tube, played with keys and knobs, optionally moved by audio over USB. Eight scenes, live video effects, HD page that records video.",
   "kinds": "other",
   "image": "assets/hub-image.png",
   "color": "#8CFFB0",
