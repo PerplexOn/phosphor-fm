@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Phosphor FM (from Tapform FM): the mirror formats on the host. Every message is one clean SysEx (F0, 7-bit data, F7) and decodes
+ * Phosphor FM: the mirror formats on the host. Every message is one clean SysEx (F0, 7-bit data, F7) and decodes
  * back to what was sent: the cells exactly, the RGB565 rows run by run. */
 #include <stdio.h>
 #include <string.h>
@@ -142,7 +142,7 @@ int main(int argc, char **argv)
     CHECK(x == MIR_W);
     CHECK(!memcmp(back + 30, row + 30, (MIR_W - 30) * 2));
 
-    n = mir_encode_info(m, "TAPFORM FM 1.0", sizeof m);
+    n = mir_encode_info(m, "PHOSPHOR FM 1.0", sizeof m);
     clean(m, n);
     printf(fails ? "mirror: %d FAILED\n" : "mirror: ok\n", fails);
     return fails != 0;

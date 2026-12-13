@@ -169,7 +169,7 @@ static float dg_s = 9.0f;                /* seconds since the degauss coil fired
 static int first = 1;
 static pl_rng_t rng = {0x2545F491u};
 
-/* audio analysis (audio interrupt), as Quantum FM; and the waveform: every 4th sample, the last 128 */
+/* audio analysis (audio interrupt); and the waveform: every 4th sample, the last 128 */
 static float sr = 44100.0f;
 static float a_low, a_high, k_atk, k_rel, k_slow;
 static float lp1, lp2, hpl, e_low, e_all, e_hi, slow_low, pk_all = 0.05f, pk_hi = 0.02f;
@@ -270,7 +270,7 @@ void pf_app_init(float sample_rate)
     pf_dirty_y1 = PF_H - 1;
 }
 
-/* ------------------------------------------------------------------ audio (as Quantum FM), and the waveform */
+/* ------------------------------------------------------------------ audio, and the waveform */
 void pf_app_audio(float *l, float *r, int n)
 {
     int i;

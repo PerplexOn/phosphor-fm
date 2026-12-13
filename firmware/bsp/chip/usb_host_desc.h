@@ -84,7 +84,7 @@ static uint32_t uh_midi_ok(uint32_t pkt)
     return 0u;
 }
 
-/* (Quantum FM, after murmur) a USB audio class 1.0 capture interface (an audio interface's input): the first AudioStreaming alternate
+/* (after murmur) a USB audio class 1.0 capture interface (an audio interface's input): the first AudioStreaming alternate
  * setting with an isochronous IN endpoint whose format is PCM type I, 16-bit, mono or stereo, at 44,100 Hz or, when
  * the interface has no 44,100, 48,000 (the reader converts: usb.c uh_aud_r48). A stereo one is preferred: a mono
  * one found first is kept only until a stereo one turns up. setf: more than one rate (or a range), so the rate must

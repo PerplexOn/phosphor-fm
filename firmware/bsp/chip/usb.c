@@ -216,7 +216,7 @@ static struct {
     uint32_t pkts, frames, underruns, overruns, starts;
 } uo;
 #endif
-/* (Quantum FM, after murmur: substatica/murmur-fm1, patches/bsp/0001) USB host audio input: a class-compliant audio
+/* (after murmur: substatica/murmur-fm1, patches/bsp/0001) USB host audio input: a class-compliant audio
  * interface on the host port plays into the audio output's ring, as a computer does in device mode; uac_play reads
  * it while uh_aud_on (usb.config is 0 then). uh_rate: the interface's measured rate, the reader's base speed. Ported
  * by murmur from JIANT FM V10.53 / V10.57 / V10.6c (Juan Ignacio Antonucci, GPL-3.0-only). */

@@ -40,7 +40,7 @@
 
 enum { S_DEVCTL = 15, S_TXTYPE = 24, S_TXINTERVAL = 25, S_RXTYPE = 26, S_RXINTERVAL = 27 };
 enum { UH_MSG_NONE, UH_MSG_ON, UH_MSG_OFF, UH_MSG_MIDI, UH_MSG_NOMIDI, UH_MSG_LOW, UH_MSG_LOST, UH_MSG_CHANGE,
-       UH_MSG_AUDIO };                                  /* (Quantum FM, murmur) an audio interface's input streams */
+       UH_MSG_AUDIO };                                  /* (murmur) an audio interface's input streams */
 #define UH_FIRST_ADDR 1u
 #define UH_MAX_ERRORS 16u
 
@@ -259,7 +259,7 @@ static int uh_ctl(uint8_t addr, uint8_t rt, uint8_t rq, uint16_t val, uint16_t i
 }
 
 #if UH_AUDIO
-/* (Quantum FM, after murmur / JIANT FM V10.53) a control transfer with a short OUT data stage (SET_CUR: an audio
+/* (after murmur / JIANT FM V10.53) a control transfer with a short OUT data stage (SET_CUR: an audio
  * interface's sample rate): SETUP, the data, the status (a zero-length IN). 0 done, < 0 a stall / error / timeout */
 static int uh_ctl_out(uint8_t addr, uint8_t rt, uint8_t rq, uint16_t val, uint16_t idx, const uint8_t *data,
                       uint32_t len)

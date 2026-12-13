@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Phosphor FM: the FM-1 side. Boot, the two interrupts (TIMER5 10 kHz: key scan, ms, USB; ALNK0: audio, with the
  * USB audio input read in), the screen (the synth's rows, 8 at a time, only the rows that changed), the LEDs, the
- * mirror, the input switch (computer or an audio interface on the USB port), the USB update entry. Tapform FM's
- * platform layer (PerplexOn/tapform-fm), itself PlayLoop FM's (PerplexOn/playloop-fm) on Felucca's base: felucca-bsp's
+ * mirror, the input switch (computer or an audio interface on the USB port), the USB update entry. PlayLoop FM's
+ * platform layer (PerplexOn/playloop-fm) on Felucca's base: felucca-bsp's
  * chip layer and FM-1 board code, and the boot order, boot-loop guard and update hooks of Felucca's main.c and
  * ota_hw.c (GPL-3.0-only, (C) Leo Kuroshita, Hugelton Instruments). The audio interface as murmur
  * (substatica/murmur-fm1) hosts one. */

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Phosphor FM for the M-VAVE FM-1: the platform unit (from Tapform FM). The hardware layer is header-only (felucca-bsp, MPL-2.0);
+ * Phosphor FM for the M-VAVE FM-1: the platform unit (from PlayLoop FM). The hardware layer is header-only (felucca-bsp, MPL-2.0);
  * the app (the app directory's .c files) is compiled as units of its own and linked with this.
  * Build options as Felucca's felucca.c and PlayLoop FM. */
 #ifndef FELUCCA_ID

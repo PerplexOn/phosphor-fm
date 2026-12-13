@@ -8,8 +8,7 @@ knobs and moved by audio coming in over USB. The FM-1 draws the beam itself on i
 doubled, with scanlines) and streams the beam engine's state to the **HD output** page, which draws the same beam
 in WebGL2 at full resolution: the device that shows the page becomes the video out. The FM-1 itself sends no video signal: connect the monitor or projector to that device.
 
-Built on [Quantum FM](https://github.com/PerplexOn/quantum-fm), [Tapform FM](https://github.com/PerplexOn/tapform-fm)
-and [PlayLoop FM](https://github.com/PerplexOn/playloop-fm), and through them on
+Built on [PlayLoop FM](https://github.com/PerplexOn/playloop-fm), and through it on
 [Felucca](https://github.com/hugelton/Felucca) / [felucca-bsp](https://github.com/hugelton/felucca-bsp)
 (Leo Kuroshita, Hügelton Instruments). The USB audio interface input is ported from
 [murmur](https://github.com/substatica/murmur-fm1) (substatica), which took it from JIANT FM (Juan Ignacio Antonucci).
