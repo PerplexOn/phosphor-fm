@@ -4,7 +4,7 @@ Newest first. A release's section is used as its notes (the heading is the versi
 
 ## 1.0.0
 
-First release. A video synthesizer for the FM-1: the firmware draws a simulated electron beam on a phosphor tube
+First release. A video synthesizer for the FM-1 (it makes pictures, not sound), inspired by the analog video synthesizers of the 1970s and the Rutt-Etra scan processor: the firmware draws a simulated electron beam on a phosphor tube
 and is played with the keys and knobs.
 
 - **Beam engine:** X, Y, Z and MOD oscillators (sine, triangle, saw, square, or the audio coming in), scans

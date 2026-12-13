@@ -1,10 +1,13 @@
 # Phosphor FM
 
-A beam synthesizer for the **M-VAVE FM-1**: the picture is drawn by a simulated electron beam on a glowing
-phosphor tube, like an oscilloscope, a vector monitor or a Rutt-Etra scan processor. Four oscillators steer the
+A **video synthesizer** for the **M-VAVE FM-1**. It makes no sound of its own: it makes pictures. It is inspired by
+the analog video synthesizers of the 1970s, above all the Rutt-Etra scan processor, which bent a television's scan
+lines into glowing, flowing shapes. Here the picture is drawn by a simulated electron beam on a glowing phosphor
+tube, like an oscilloscope, a vector monitor or a Rutt-Etra. Four oscillators steer the
 beam, the scan decides how it sweeps, a field bends and lights its lines, copies and feedback multiply it, and the
 tube gives the light its colour, its afterglow, its sag and its burn-in. It is played with the FM-1's keys and
-knobs and moved by audio coming in over USB. The FM-1 draws the beam itself on its 240 × 240 screen (120 × 120,
+knobs like an instrument, and moved by audio coming in over USB: the sound you play into it stays sound, the
+FM-1 turns it into light. The FM-1 draws the beam itself on its 240 × 240 screen (120 × 120,
 doubled, with scanlines) and streams the beam engine's state to the **HD output** page, which draws the same beam
 in WebGL2 at full resolution: the device that shows the page becomes the video out. The FM-1 itself sends no video signal: connect the monitor or projector to that device.
 
