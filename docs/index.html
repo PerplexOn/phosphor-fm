@@ -90,6 +90,63 @@
   #tally .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--rec); animation: blink 1s steps(2, jump-none) infinite; }
   @keyframes blink { 50% { opacity: .25; } }
 
+
+  /* ---- the manual: a sheet over the running picture; the picture, MIDI and recording go on underneath */
+  #manual { position: fixed; inset: 0; z-index: 10; display: none; overflow-y: auto; overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch; background: rgba(0,0,0,.9); -webkit-user-select: text; user-select: text; cursor: auto;
+    padding: max(20px, env(safe-area-inset-top)) var(--pad) max(40px, env(safe-area-inset-bottom)); }
+  body.man #manual { display: block; }
+  body.man { cursor: auto; }
+  body.man #intro, body.man #ui, body.man .scrim { opacity: 0 !important; pointer-events: none !important; }
+  #manual .in { max-width: 980px; margin: 0 auto; }
+  #manual .top { position: sticky; top: calc(-1 * max(20px, env(safe-area-inset-top))); z-index: 1; display: flex; align-items: center;
+    justify-content: space-between; gap: 16px; padding: 14px 0 12px; margin-bottom: 8px; color: var(--ph);
+    background: #000; box-shadow: 0 10px 14px #000; }
+  #manual .top svg { height: 14px; width: auto; }
+  #manual .lead { font-size: clamp(17px, 2.1vw, 21px); line-height: 1.45; max-width: 44em; margin: 6px 0 0; }
+  #manual .lead span { color: var(--dim); }
+  #manual h2 { margin: 46px 0 14px; color: var(--ph); font-size: 0; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  #manual h2 svg { height: 12px; width: auto; }
+  #manual p { margin: 0 0 10px; max-width: 62em; }
+  #manual .d, #manual small { color: var(--dim); }
+  #manual b { font-weight: 600; color: var(--ink); }
+  #manual kbd { font: inherit; font-weight: 600; color: var(--ph); white-space: nowrap; }
+  #manual dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; margin: 0; }
+  #manual dl > div { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 12px; padding: 9px 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--ph) 14%, transparent); }
+  #manual dt { color: var(--ph); font-weight: 600; }
+  #manual dd { margin: 0; }
+  #manual ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; counter-reset: s; }
+  #manual ol li { counter-increment: s; display: grid; grid-template-columns: 2.2em minmax(0, 1fr); align-items: baseline; }
+  #manual ol li::before { content: counter(s); color: var(--ph); font-weight: 600; font-size: 20px; }
+  #manual table { width: 100%; border-collapse: collapse; }
+  #manual th, #manual td { text-align: left; vertical-align: top; padding: 9px 14px 9px 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--ph) 14%, transparent); }
+  #manual th { color: var(--dim); font-weight: 400; font-size: 13px; }
+  #manual td:first-child { color: var(--ph); font-weight: 600; white-space: nowrap; }
+  #manual .fx { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+  #manual .fx div { background: #000; padding: 12px 12px 14px; }
+  #manual .fx b { display: block; color: var(--ph); margin-bottom: 4px; }
+  #manual .fx b i { font-style: normal; color: var(--dim); font-weight: 400; margin-right: 6px; }
+  #manual .fx span { color: var(--dim); font-size: 14px; }
+  #manual .warn { border-left: 0; margin: 14px 0 0; padding: 12px 14px; background: color-mix(in srgb, var(--rec) 16%, transparent); color: var(--ink); }
+  #manual .warn b { color: var(--rec); }
+  #manual .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+  #manual .two h2 { margin-top: 46px; }
+  #manual .end { margin-top: 48px; color: var(--dim); font-size: 13px; }
+  #manual a { color: var(--ph); text-underline-offset: 3px; }
+  #openMan { margin-top: 2px; }
+  @media (max-width: 760px) {
+    #manual dl, #manual .two { grid-template-columns: minmax(0, 1fr); }
+    #manual dl > div { grid-template-columns: 7.5em minmax(0, 1fr); }
+    #manual .fx { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #manual table, #manual tbody, #manual tr, #manual td { display: block; }
+    #manual thead { display: none; }
+    #manual tr { padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--ph) 14%, transparent); }
+    #manual td { border: 0; padding: 2px 0; }
+    #manual td[data-l]::before { content: attr(data-l) "  "; color: var(--dim); font-size: 13px; }
+  }
+
   @media (max-width: 620px) { #small { display: none; } #status { flex-basis: 100%; order: 2; } .tag { padding: 9px 9px; } }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
@@ -103,6 +160,7 @@
   <div id="go">
     <button class="tag big primary" id="connect" data-caps="CONNECT" aria-label="Connect to the FM-1"></button>
     <p id="note">Until the FM-1 streams, its eight scenes play as a demo.</p>
+    <button class="tag" id="openMan" data-caps="MANUAL" aria-haspopup="dialog" aria-controls="manual"></button>
   </div>
   <div id="legend">
     <div><span class="k" data-caps="USB"></span><p>The FM-1 with Phosphor FM on a cable. <span>Your monitor or projector goes on the device that shows this page.</span></p></div>
@@ -119,7 +177,106 @@
     <button class="tag" id="crt" data-caps="CRT" aria-pressed="true" title="The FM-1's scanlines on the glass (C)"></button>
     <button class="tag" id="rec" aria-pressed="false" aria-label="Record the picture as MP4" title="Record the picture as an MP4 video (R)"><span class="dot"></span><span data-caps="REC"></span></button>
     <button class="tag" id="full" data-caps="FULL" title="Full screen (F)"></button>
+    <button class="tag" id="openMan2" data-caps="MANUAL" title="The manual (M)" aria-haspopup="dialog" aria-controls="manual"></button>
   </span>
+</div>
+<div id="manual" role="dialog" aria-modal="true" aria-labelledby="manTitle" tabindex="-1">
+ <div class="in">
+  <div class="top"><span data-caps="PHOSPHOR FM MANUAL" id="manTitle" aria-label="Phosphor FM manual"></span>
+    <button class="tag" id="closeMan" data-caps="CLOSE" title="Close (Esc)"></button></div>
+  <p class="lead">Phosphor FM turns the M-VAVE FM-1 into a video synthesizer. A simulated electron beam draws on a
+    glowing phosphor tube, like an oscilloscope, a vector monitor or a Rutt-Etra. <span>You play it with the keys and
+    knobs; sound coming in over USB moves it. This page draws the same beam in HD.</span></p>
+  <p class="warn"><b>Flashing light.</b> STROBE, and less so TEAR and INVERT, flash the whole picture several times a second.
+    This can trigger seizures in people with photosensitive epilepsy. Tell your audience first.</p>
+
+  <h2 data-caps="KEYS"></h2>
+  <dl>
+    <div><dt>BLACK 1–8</dt><dd>Pages: OSC X, OSC Y, OSC Z, MOD, SCAN, SHAPE, FEEDBACK, TUBE.</dd></div>
+    <div><dt>KNOB 1–4</dt><dd>The page's four values. <span class="d">Hold FX: the next four.</span></dd></div>
+    <div><dt>WHITE 1–8</dt><dd>Eight scenes. The picture glides there.</dd></div>
+    <div><dt>WHITE 9–16</dt><dd>Hold: performance effects (below).</dd></div>
+    <div><dt>OCT− OCT+</dt><dd>Page back and on.</dd></div>
+    <div><dt>ALGORITHM</dt><dd>The page's choice: wave shape, scan mode, mirror, phosphor.</dd></div>
+    <div><dt>PRESETS</dt><dd>On SCAN: the field (lines, rings, spokes, checker).</dd></div>
+    <div><dt>SELECT</dt><dd>Speed of all motion.</dd></div>
+    <div><dt>REC</dt><dd>Dice: a new random patch.</dd></div>
+    <div><dt>PLAY</dt><dd>Run or freeze the motion.</dd></div>
+    <div><dt>SAVE + WHITE</dt><dd>Store the picture in that scene. <span class="d">SAVE + HOME twice: factory scenes.</span></dd></div>
+    <div><dt>ARP</dt><dd>Input: computer or audio interface.</dd></div>
+    <div><dt>GLO</dt><dd>On-screen labels on or off.</dd></div>
+    <div><dt>HOME</dt><dd>Hold: map of all keys. Tap: drawing time.</dd></div>
+    <div><dt>MASTER</dt><dd>Volume of the input you hear.</dd></div>
+    <div><dt>OCT− + OCT+</dt><dd>Hold 5 s at power-on: update mode.</dd></div>
+  </dl>
+
+  <h2 data-caps="FIRST STEPS"></h2>
+  <ol>
+    <li><span>Press white keys <kbd>1</kbd> to <kbd>8</kbd>. Each scene is a different picture, and they melt into each other.</span></li>
+    <li><span>Press black <kbd>1</kbd> (OSC X) and turn <kbd>KNOB 1</kbd>: the figure knots into new loops.</span></li>
+    <li><span>Press <kbd>ALGORITHM</kbd>: the wave changes shape. Try AUDIO with music playing.</span></li>
+    <li><span>Press black <kbd>7</kbd> (FEEDBACK), turn <kbd>KNOB 1</kbd> and <kbd>KNOB 2</kbd>: the picture falls into a tunnel.</span></li>
+    <li><span>Hold white <kbd>9</kbd> to <kbd>16</kbd> for the effects, on the beat of the music.</span></li>
+    <li><span>Out of ideas? Press <kbd>REC</kbd> for a new patch. Like it? <kbd>SAVE</kbd> + a white key.</span></li>
+  </ol>
+
+  <h2 data-caps="PAGES"></h2>
+  <p class="d">The black keys open the pages. The screen shows the four knobs at the bottom. Hold <kbd>FX</kbd> for the second row.</p>
+  <table>
+    <thead><tr><th>PAGE</th><th>KNOB 1 · 2 · 3 · 4</th><th>FX + KNOB</th><th>ALGORITHM</th></tr></thead>
+    <tbody>
+      <tr><td>OSC X · Y</td><td data-l="KNOBS">Ratio · Drift · FM · Level</td><td data-l="FX">–</td><td data-l="ALGO">Sine, triangle, saw, square, audio</td></tr>
+      <tr><td>OSC Z</td><td data-l="KNOBS">Ratio · Drift · Duty · Gate <span class="d">(the beam's brightness)</span></td><td data-l="FX">–</td><td data-l="ALGO">Shape</td></tr>
+      <tr><td>MOD</td><td data-l="KNOBS">Ratio · Drift · Depth</td><td data-l="FX">–</td><td data-l="ALGO">Shape</td></tr>
+      <tr><td>SCAN</td><td data-l="KNOBS">Lines · Bend · Light · Freq</td><td data-l="FX">Speed · Warp</td><td data-l="ALGO">Vector, raster, polar, grid</td></tr>
+      <tr><td>SHAPE</td><td data-l="KNOBS">Symmetry · Echoes · Echo time · Size</td><td data-l="FX">Tilt · Turn X · Turn Y · Depth</td><td data-l="ALGO">Mirror</td></tr>
+      <tr><td>FEEDBACK</td><td data-l="KNOBS">Amount · Zoom · Turn · Shift X</td><td data-l="FX">Shift Y</td><td data-l="ALGO">–</td></tr>
+      <tr><td>TUBE</td><td data-l="KNOBS">Persist · Focus · Gain · Yoke</td><td data-l="FX">Sag · Burn · Glass · React</td><td data-l="ALGO">P31, P7, P4, P22</td></tr>
+    </tbody>
+  </table>
+  <p class="d" style="margin-top:12px"><b>REACT</b> moves the picture with the sound: loud bends the lines, highs widen the beam, a kick punches it.</p>
+
+  <h2 data-caps="PERFORMANCE"></h2>
+  <p class="d">Hold white keys 9–16. They hit on the beat: a kick in the sound, else the MIDI clock, else twice a second. Let go and the picture comes back.</p>
+  <div class="fx">
+    <div><b><i>9</i>SLAM</b><span>A hit: bigger, brighter</span></div>
+    <div><b><i>10</i>WARP</b><span>Zooms and spins away</span></div>
+    <div><b><i>11</i>INVERT</b><span>The picture inverted</span></div>
+    <div><b><i>12</i>SCRAMBLE</b><span>New figure on every beat</span></div>
+    <div><b><i>13</i>DEGAUSS</b><span>Colours swim and settle</span></div>
+    <div><b><i>14</i>TEAR</b><span>Lost sync: jumps and bends</span></div>
+    <div><b><i>15</i>STROBE</b><span>Full flash on the beat</span></div>
+    <div><b><i>16</i>BLACKOUT</b><span>Dark, then a clean glass</span></div>
+  </div>
+
+  <h2 data-caps="SCENES"></h2>
+  <p>LISSAJOUS · RUTT-ETRA · MANDALA · TUNNEL · HALFTONE · DEGAUSS · VORTEX · SCOPE <span class="d">on white keys 1–8.
+    SAVE + a white key puts your picture there instead; it stays after a power-off.</span></p>
+
+  <div class="two">
+   <div>
+    <h2 data-caps="SOUND IN"></h2>
+    <p>The FM-1 is a USB audio and MIDI device. Play music from a computer, iPad or phone into it, and the picture moves with it.</p>
+    <p class="d"><kbd>ARP</kbd> switches to an audio interface on the FM-1's USB port instead. <kbd>MASTER</kbd> sets how loud you hear the input.</p>
+   </div>
+   <div>
+    <h2 data-caps="MIDI"></h2>
+    <p>Clock sets the speed (120 BPM = normal). Notes 36–43 pick scenes 1–8. CC 20–70 turn all 51 values.</p>
+   </div>
+   <div>
+    <h2 data-caps="THIS PAGE"></h2>
+    <p>The FM-1 sends the recipe, not the pixels: this page draws the same beam at your screen's resolution. It sends no video itself: plug the monitor or projector into the device that shows this page.</p>
+    <p class="d">iPad: MIDIWeb Browser app. Computer: Chrome or Edge. CONNECT, then allow MIDI with SysEx.
+      <kbd>SQUARE</kbd> FM-1 picture or full screen · <kbd>CRT</kbd> scanlines · <kbd>REC</kbd> MP4 video ·
+      <kbd>FULL</kbd> full screen. Keys S, C, R, F, H (hide), M (manual).</p>
+   </div>
+   <div>
+    <h2 data-caps="UPDATE MODE"></h2>
+    <p>Hold <kbd>OCT−</kbd> and <kbd>OCT+</kbd> for 5 seconds while powering on. The FM-1 also goes there after two failed starts. From there you install Phosphor FM again, another firmware, or M-VAVE's original.</p>
+   </div>
+  </div>
+  <p class="end">Phosphor FM 1.0 · GPL-3.0 · <a href="https://github.com/PerplexOn/phosphor-fm" target="_blank" rel="noopener">github.com/PerplexOn/phosphor-fm</a></p>
+ </div>
 </div>
 <div id="tally" role="status" aria-live="polite"><span class="dot"></span><span id="tallyText">REC 0:00</span></div>
 <script>
@@ -914,7 +1071,7 @@ void main(){ float m = 0.0;
 
   // ---- the controls: a tap (or a still mouse) hides them, a tap brings them back; keys F, S, C, L, H on a Mac
   let idle = 0;
-  const poke = () => { body.classList.remove("hide"); clearTimeout(idle); idle = setTimeout(() => { if (live()) body.classList.add("hide"); }, 4000); };
+  const poke = () => { body.classList.remove("hide"); clearTimeout(idle); idle = setTimeout(() => { if (live() && !body.classList.contains("man")) body.classList.add("hide"); }, 4000); };
   body.classList.add("ready");
   const full = () => {
     const d = document, el = d.documentElement;
@@ -928,12 +1085,26 @@ void main(){ float m = 0.0;
   $("square").onclick = (e) => { e.stopPropagation(); setSquare(!square); };
   $("crt").onclick = (e) => { e.stopPropagation(); setCrt(!crt); };
   $("rec").onclick = (e) => { e.stopPropagation(); rec.toggle(); };
+  // the manual: a sheet over the picture; nothing of the connection, the drawing or a recording stops
+  let manFrom = null;
+  const manOpen = () => body.classList.contains("man");
+  const setMan = (v) => {
+    if (v === manOpen()) return;
+    body.classList.toggle("man", v);
+    if (v) { manFrom = document.activeElement; body.classList.remove("hide"); clearTimeout(idle); $("manual").scrollTop = 0; $("manual").focus({ preventScroll: true }); }
+    else { manFrom?.focus?.({ preventScroll: true }); poke(); }
+  };
+  $("openMan").onclick = $("openMan2").onclick = (e) => { e.stopPropagation(); setMan(true); };
+  $("closeMan").onclick = (e) => { e.stopPropagation(); setMan(false); };
+  $("manual").addEventListener("click", (e) => e.stopPropagation());
   $("intro").addEventListener("click", (e) => { if (e.target.id === "intro") body.classList.add("hide"); });
   cv.addEventListener("click", () => { if (body.classList.contains("hide")) poke(); else body.classList.add("hide"); });
   addEventListener("mousemove", poke);
   addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
-    if (k === "f") full(); else if (k === "s") setSquare(!square); else if (k === "c") setCrt(!crt); else if (k === "r") rec.toggle();
+    if (manOpen()) { if (k === "escape" || k === "m") setMan(false); return; }   // (reading: the keys belong to the manual)
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (k === "m") setMan(true); else if (k === "f") full(); else if (k === "s") setSquare(!square); else if (k === "c") setCrt(!crt); else if (k === "r") rec.toggle();
     else if (k === "h") body.classList.toggle("hide");
   });
   document.addEventListener("visibilitychange", async () => {

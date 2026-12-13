@@ -97,7 +97,7 @@ the P22 guns apart, a kick punches the size, the feedback zoom and the sag.
 The output page is `docs/index.html` in this repository, published with GitHub Pages
 (Settings > Pages > Deploy from a branch > `main` / `/docs`) at **https://perplexon.github.io/phosphor-fm/**. (The
 same page is also [fm1-mirror's `phosphor.html`](https://github.com/PerplexOn/fm1-mirror); its `index.html` switches
-there.) Open it in Chrome/Edge or, on iPad, in the MIDIWeb Browser app. Controls: SQUARE (the FM-1's square tube or the whole
+there.) A short manual is built in (MANUAL, or key M). Open it in Chrome/Edge or, on iPad, in the MIDIWeb Browser app. Controls: SQUARE (the FM-1's square tube or the whole
 screen), CRT (the FM-1's scanlines), REC (records the picture as an MP4 video), FULL; on a Mac the keys S, C, R, F,
 H (hide). Without an FM-1 it plays the eight scenes in turn. The page uses the firmware's own block capitals and
 glows in the phosphor of the tube on show.
