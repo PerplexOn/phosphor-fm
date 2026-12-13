@@ -17,7 +17,7 @@ Built on [PlayLoop FM](https://github.com/PerplexOn/playloop-fm), and through it
 [murmur](https://github.com/substatica/murmur-fm1) (substatica), which took it from JIANT FM (Juan Ignacio Antonucci).
 License: GPL-3.0-only.
 
-**Status:** 0.3.6, the beam engine; not yet tested on hardware.
+**Status:** 0.3.6, the beam engine; tested on the FM-1.
 
 > **Warning: flashing light.** STROBE (and to a lesser degree TEAR and INVERT) flashes the whole picture, about
 > four times a second, faster with a MIDI clock. This can trigger seizures in people with photosensitive epilepsy.
