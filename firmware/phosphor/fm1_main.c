@@ -477,31 +477,6 @@ void plat_stats(int *draw_ms, int *audio_pct)   /* the audio peak since the last
     *audio_pct = (int)(us * 100u / (HALF_FRAMES * 1000000u / 44118u));
 }
 
-/* Behind a USB hub, the FM-1 sometimes attaches before the hub is ready and the host never finishes
- * enumerating it (Marcus: an iPad through a hub saw nothing until the cable went out and in once or twice).
- * The same by itself: attached but not configured 3 s on, drop off the bus; usb_retry attaches again a
- * second later (the gap a host needs to see the device leave). At most 3 times in a row, so a plain charger
- * (no host, never configured) costs nothing after that; configured once, the count starts over. A direct
- * cable that enumerates at once never triggers it. */
-static void usb_kick(uint32_t now)
-{
-    static uint32_t since;
-    static uint8_t tries;
-#if FELUCCA_USB_HOST
-    if (uh.on || uh.want) { since = now; return; }
-#endif
-    if (usb.config) tries = 0;
-    if (!usb.up || usb.config || usb.detached) { since = now; return; }
-    if (tries >= 3u || now - since < 3000u)
-        return;
-    tries++;
-    since = now;
-    usb.up = 0;                              /* usb_poll (TIMER5) stops before the SIE goes */
-    RING_PUBLISH();
-    fm1_usb_off();
-    usb_retry_ms = now;
-}
-
 static void host_service(uint32_t m)
 {
     static uint32_t sw_ms;
@@ -724,7 +699,6 @@ static void pf_fm1_main(void)
         uint32_t m = fm1_ms;
         fm1_wdt_feed();
         usb_retry(m);
-        usb_kick(m);                             /* not enumerated behind a hub: attach again */
         if (m > 30000u && bootguard.pending) {   /* it runs: the next boot is not a loop */
             bootguard.pending = 0;
             bootguard.failed = 0;

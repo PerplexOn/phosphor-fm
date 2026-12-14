@@ -2,12 +2,6 @@
 
 Newest first. A release's section is used as its notes (the heading is the version, e.g. `## 1.0.0`).
 
-## 1.0.1
-
-- **USB hubs:** when a computer or iPad behind a hub has not finished connecting to the FM-1 three seconds
-  after it is plugged in, the FM-1 leaves the bus and connects again by itself (up to three times), as
-  pulling the cable out and in again did. A direct cable is not affected.
-
 ## 1.0.0
 
 First release. A video synthesizer for the FM-1 (it makes pictures, not sound), inspired by the analog video synthesizers of the 1970s and the Rutt-Etra scan processor: the firmware draws a simulated electron beam on a phosphor tube
