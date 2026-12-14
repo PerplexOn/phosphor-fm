@@ -9,6 +9,9 @@ Newest first. A release's section is used as its notes (the heading is the versi
   Values travel exact (every bit of each number), over the same USB cable as the picture. Scene files are plain
   JSON and can be shared; a file from another version keeps every value both versions know.
 - New SysEx for this (documented in `firmware/phosphor/fm1_mirror.h`); the picture stream is unchanged.
+- **Fix:** with YOKE turned all the way down the beam's spring blew up and the picture went black, in every
+  scene, until the FM-1 was restarted. The spring now stays stable over the whole range, and a beam that is lost
+  anyway snaps back on the next point. The same fix is in the HD page.
 
 ## 1.0.0
 

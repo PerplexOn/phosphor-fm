@@ -30,7 +30,7 @@
 #include <stdint.h>
 
 #ifndef PF_VERSION
-#define PF_VERSION "0.4.0"
+#define PF_VERSION "0.4.1"
 #endif
 
 /* logical buttons (the FM-1's printed labels) */

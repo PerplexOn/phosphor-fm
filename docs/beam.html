@@ -284,7 +284,7 @@ function exposure(n) {
 function deflect(n, now) {
   exposure(n);
   const w = 0.9 - 0.62 * P.yoke, zeta = 0.95 - 0.8 * P.yoke;   // per point: stiffness, damping
-  const w2 = w * w, c = 2 * zeta * w;
+  const w2 = w * w, c = Math.min(2 * zeta * w, (3.6 - w2) * 0.5);   // (damping capped: see pf_synth.c)
   const dg = Math.max(0, 1.6 - degauss);
   const sagK = 1 - P.sag * 0.18 * (beam.load + A.kick * 0.9);
   const gain = (0.2 + P.gain * 1.6) * (1 - P.sag * 0.25 * beam.load);
@@ -296,6 +296,7 @@ function deflect(n, now) {
     beam.vx += (tx - beam.x) * w2 - beam.vx * c;
     beam.vy += (ty - beam.y) * w2 - beam.vy * c;
     beam.x += beam.vx; beam.y += beam.vy;
+    if (!(Math.abs(beam.x) < 4 && Math.abs(beam.y) < 4)) { beam.x = tx; beam.y = ty; beam.vx = beam.vy = 0; }   // (also NaN)
     let x = beam.x * sagK, y = beam.y * sagK;
     if (dg > 0) {                                   // degauss: a dying swirl and ripple
       const r = Math.hypot(x, y), a = dg * dg * 0.35 * Math.sin(now * 0.03 + r * 9);

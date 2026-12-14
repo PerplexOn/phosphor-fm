@@ -772,7 +772,7 @@ function blend(a, b, t) {
   }
   function deflect(n) {
     exposure(n);
-    const w = 0.9 - 0.62 * P.yoke, zeta = 0.95 - 0.8 * P.yoke, w2 = w * w, c = 2 * zeta * w, dg = P.dg;
+    const w = 0.9 - 0.62 * P.yoke, zeta = 0.95 - 0.8 * P.yoke, w2 = w * w, c = Math.min(2 * zeta * w, (3.6 - w2) * 0.5), dg = P.dg;   // (damping capped: see pf_synth.c)
     const sagK = 1 - P.sag * 0.18 * (beam.load + P.kick * P.react * 0.9);
     const gain = (0.2 + P.gain * 1.6) * (1 - P.sag * 0.25 * beam.load) * (P.blk ? 0 : 1);
     const tauS = 0.06 * Math.pow(42, P.persist), eNorm = Math.min(1.2, Math.pow(0.3 / tauS, 0.65)) * (1 - 0.55 * P.fbm);
@@ -782,6 +782,7 @@ function blend(a, b, t) {
       beam.vx += (tx - beam.x) * w2 - beam.vx * c;
       beam.vy += (ty - beam.y) * w2 - beam.vy * c;
       beam.x += beam.vx; beam.y += beam.vy;
+      if (!(Math.abs(beam.x) < 4 && Math.abs(beam.y) < 4)) { beam.x = tx; beam.y = ty; beam.vx = beam.vy = 0; }   // (also NaN)
       let x = beam.x * sagK, y = beam.y * sagK;
       if (dg > 0) {
         const r = Math.hypot(x, y), a = dg * dg * 0.35 * Math.sin(dgT * 0.03 + r * 9), ca = Math.cos(a), sa = Math.sin(a);

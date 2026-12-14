@@ -355,7 +355,8 @@ static void beam_points(int upto)
 {
     const float w = 0.9f - 0.62f * P(yoke), zeta = 0.95f - 0.8f * P(yoke);
     /* each path point is SUB beam steps: the spring is stepped finer, so its ringing matches the viewer's */
-    const float w2 = w * w, c = 2.0f * zeta * w;
+    /* (the damping is held under (4 - w2) / 2 with a margin: above it the stepped spring blows up, at YOKE near 0) */
+    const float w2 = w * w, c = pl_minf(2.0f * zeta * w, (3.6f - w2) * 0.5f);
     const float dg = S.dg;
     const float sagK = 1.0f - P(sag) * 0.18f * (beam.load + S.kick * P(react) * 0.9f);
     const float tauS = 0.06f * pl_exp2f(P(persist) * 5.392f);   /* 42^persist */
@@ -377,6 +378,9 @@ static void beam_points(int upto)
             beam.vy += (ty - beam.y) * w2 - beam.vy * c;
             beam.x += beam.vx;
             beam.y += beam.vy;
+            if (!(beam.x > -4.0f && beam.x < 4.0f && beam.y > -4.0f && beam.y < 4.0f)) {   /* (also NaN) */
+                beam.x = tx; beam.y = ty; beam.vx = 0.0f; beam.vy = 0.0f;
+            }
             x = beam.x * sagK;
             y = beam.y * sagK;
             if (dg > 0.0f) {             /* degauss: a dying swirl and ripple */
