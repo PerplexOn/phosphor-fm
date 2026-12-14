@@ -12,6 +12,8 @@ Newest first. A release's section is used as its notes (the heading is the versi
 - **Fix:** with YOKE turned all the way down the beam's spring blew up and the picture went black, in every
   scene, until the FM-1 was restarted. The spring now stays stable over the whole range, and a beam that is lost
   anyway snaps back on the next point. The same fix is in the HD page.
+- **HD page:** links to The Firmware Hub and GitHub next to the manual; the bar no longer has a CONNECT button
+  (connect on the start page).
 
 ## 1.0.0
 
