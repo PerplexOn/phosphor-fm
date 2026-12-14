@@ -102,7 +102,9 @@ The output page is `docs/index.html` in this repository, published with GitHub P
 same page is also [fm1-mirror's `phosphor.html`](https://github.com/PerplexOn/fm1-mirror); its `index.html` switches
 there.) A short manual is built in (MANUAL, or key M). Open it in Chrome/Edge or, on iPad, in the MIDIWeb Browser app. Controls: SQUARE (the FM-1's square tube or the whole
 screen), CRT (the FM-1's scanlines), REC (records the picture as an MP4 video), FULL; on a Mac the keys S, C, R, F,
-H (hide). Without an FM-1 it plays the eight scenes in turn. The page uses the firmware's own block capitals and
+H (hide). SCENES (key N, firmware 1.1 and later) reads the eight scenes from the FM-1: save one as a file, play a
+file, store a file in one of the eight places, back up or restore all eight. Scene files are plain JSON; the values
+travel exact. Without an FM-1 it plays the eight scenes in turn. The page uses the firmware's own block capitals and
 glows in the phosphor of the tube on show.
 
 Recording takes only the picture, never the controls: H.264 in an MP4 at about 0.065 bit a pixel (~8 Mbit/s,

@@ -102,6 +102,45 @@ static void write_viewer_data(const char *dir)
     fclose(f);
 }
 
+/* the scenes: every value comes back bit for bit; a page's scene decodes; and test-scene.bin/.json for the page */
+static void test_scenes(const char *dir)
+{
+    static uint8_t m[MIR_SC_LEN(MIR_SC_MAX)];
+    float v[PF_NP], w[PF_NP];
+    uint32_t n, i, k = 99;
+    int r;
+    for (i = 0; i < PF_NP; i++) v[i] = pf_param[i].lo + (pf_param[i].hi - pf_param[i].lo) * (float)((i * 37u) % 101u) / 100.0f;
+    v[2] = -0.0f; v[3] = 1.0f / 3.0f; v[4] = 1e-30f;
+    n = mir_encode_scene(m, 5, 1, v, PF_NP);
+    clean(m, n);
+    CHECK(n == MIR_SC_LEN(PF_NP) && m[4] == 2 && m[5] == 5 && m[6] == 1 && m[7] == PF_NP);
+    for (i = 0; i < PF_NP; i++) CHECK(!memcmp(&v[i], &(float){mir_sc_float(m + 8 + 5 * i)}, 4));
+    m[4] = 3;                                   /* the same values as the page sends them: 03 k np ... */
+    memmove(m + 6, m + 7, n - 7);
+    r = mir_decode_scene(m + 1, n - 3, &k, w, PF_NP);
+    CHECK(r == (int)PF_NP && k == 5 && !memcmp(v, w, sizeof v));
+    CHECK(mir_decode_scene(m + 1, n - 4, &k, w, PF_NP) < 0);   /* a wrong length */
+    r = mir_decode_scene(m + 1, n - 3, &k, w, 10);
+    CHECK(r == 10);
+    { const uint8_t ask[4] = {0x7D, 'F', 'P', 1}; CHECK(mir_sc_ask(ask, 4) && mir_parse(ask, 4) == MIR_NONE); }
+    n = mir_encode_scene_rc(m, 127, 1);
+    clean(m, n);
+    CHECK(n == 8 && m[5] == 127 && m[6] == 1);
+    if (dir) {
+        char path[512];
+        FILE *o;
+        n = mir_encode_scene(m, 3, 1, v, PF_NP);
+        snprintf(path, sizeof path, "%s/test-scene.bin", dir);
+        o = fopen(path, "wb"); fwrite(m, 1, n, o); fclose(o);
+        snprintf(path, sizeof path, "%s/test-scene.json", dir);
+        o = fopen(path, "w");
+        fprintf(o, "{\"k\": 3, \"mine\": 1, \"values\": [");
+        for (i = 0; i < PF_NP; i++) fprintf(o, "%s%.9g", i ? ", " : "", (double)v[i]);
+        fprintf(o, "]}\n");
+        fclose(o);
+    }
+}
+
 int main(int argc, char **argv)
 {
     static uint8_t m[MIR_ROW_MAX];
@@ -144,6 +183,7 @@ int main(int argc, char **argv)
 
     n = mir_encode_info(m, "PHOSPHOR FM 1.0", sizeof m);
     clean(m, n);
+    test_scenes(argc > 1 ? argv[1] : 0);
     printf(fails ? "mirror: %d FAILED\n" : "mirror: ok\n", fails);
     return fails != 0;
 }

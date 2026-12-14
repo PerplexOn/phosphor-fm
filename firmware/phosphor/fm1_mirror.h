@@ -17,7 +17,15 @@
  *   viewer -> FM-1   F0 7D 'F' 'S' 00 F7      hello (01: the whole screen again)
  *   FM-1 -> viewer   F0 7D 'F' 'S' 01 y_lo y_hi x_lo x_hi {count c0 c1 c2} F7
  *                        one row: runs of a count (1..127) and an RGB565 colour as 7 + 7 + 2 bits
- * Both:              F0 7D 'F' 'L' 01 F7  ->  F0 7D 'F' 'L' 01 "PHOSPHOR FM 1.0" 00 F7
+ * Both:              F0 7D 'F' 'L' 01 F7  ->  F0 7D 'F' 'L' 01 "PHOSPHOR FM 1.1" 00 F7
+ * The scenes (the HD page's SCENES; a value is a float's 32 bits as 5 bytes of 7, low first, so it comes back exact):
+ *   viewer -> FM-1   F0 7D 'F' 'P' 01 F7      send me the scenes
+ *   FM-1 -> viewer   F0 7D 'F' 'P' 02 k flags np {v0..v4} x np F7
+ *                        one each: k 0..7 the stored scenes, 7F the knobs now; flags bit 0: stored by hand
+ *   viewer -> FM-1   F0 7D 'F' 'P' 03 k np {v0..v4} x np F7
+ *                        k 0..7: store it in that place (in the flash), 7F: play it now (nothing is stored)
+ *   FM-1 -> viewer   F0 7D 'F' 'P' 04 k rc F7 rc 0 done, 1 no free sector, 2 save failed, 3 refused
+ * np is the sender's count of values (PF_PARAMS order): a file of another build keeps the values both know.
  * PlayLoop's 1-bit fast hello (10 / 11) gets no answer: a viewer falls back to the row format after 3 s.
  * Everything goes out for 3 s after each hello. Pure functions here (the host test builds them); the FM-1 glue
  * is in fm1_main.c. */
@@ -100,6 +108,64 @@ static uint32_t mir_cells_end(uint8_t *m)
 {
     m[0] = 0xF0u; m[1] = 0x7Du; m[2] = 'F'; m[3] = 'S'; m[4] = 0x23u; m[5] = 0xF7u;
     return 6u;
+}
+
+/* the scenes */
+#define MIR_SC_MAX 64u                          /* values per scene message (PF_NP is 51) */
+#define MIR_SC_LEN(np) (9u + 5u * (np))        /* a whole 02 or 03 message, F0..F7 */
+
+static int mir_sc_ask(const uint8_t *p, uint32_t n)   /* F0 7D 'F' 'P' 01 F7 (between F0 and F7) */
+{
+    return n == 4u && p[0] == 0x7Du && p[1] == 'F' && p[2] == 'P' && p[3] == 1u;
+}
+
+static uint32_t mir_sc_bits(const uint8_t *b)
+{
+    return (uint32_t)b[0] | (uint32_t)b[1] << 7 | (uint32_t)b[2] << 14 | (uint32_t)b[3] << 21 | (uint32_t)(b[4] & 15u) << 28;
+}
+
+static float mir_sc_float(const uint8_t *b)
+{
+    union { uint32_t u; float f; } x;
+    x.u = mir_sc_bits(b);
+    return x.f;
+}
+
+/* a scene for the viewer (02); returns its length (MIR_SC_LEN(np)) */
+static uint32_t mir_encode_scene(uint8_t *m, uint32_t k, uint32_t flags, const float *v, uint32_t np)
+{
+    uint32_t n = 0, i;
+    if (np > MIR_SC_MAX) np = MIR_SC_MAX;
+    m[n++] = 0xF0u; m[n++] = 0x7Du; m[n++] = 'F'; m[n++] = 'P'; m[n++] = 2u;
+    m[n++] = (uint8_t)(k & 127u); m[n++] = (uint8_t)(flags & 127u); m[n++] = (uint8_t)np;
+    for (i = 0; i < np; i++) {
+        union { float f; uint32_t u; } x;
+        x.f = v[i];
+        m[n++] = (uint8_t)(x.u & 127u); m[n++] = (uint8_t)((x.u >> 7) & 127u); m[n++] = (uint8_t)((x.u >> 14) & 127u);
+        m[n++] = (uint8_t)((x.u >> 21) & 127u); m[n++] = (uint8_t)(x.u >> 28);
+    }
+    m[n++] = 0xF7u;
+    return n;
+}
+
+/* a scene from the viewer (03, the bytes between F0 and F7): its place k, the values into v (at most max);
+ * returns how many, or -1 (not one) */
+static int mir_decode_scene(const uint8_t *p, uint32_t n, uint32_t *k, float *v, uint32_t max)
+{
+    uint32_t np, i;
+    if (n < 6u || p[0] != 0x7Du || p[1] != 'F' || p[2] != 'P' || p[3] != 3u) return -1;
+    np = p[5];
+    if (np > MIR_SC_MAX || n != 6u + 5u * np) return -1;
+    *k = p[4];
+    if (np > max) np = max;
+    for (i = 0; i < np; i++) v[i] = mir_sc_float(p + 6u + 5u * i);
+    return (int)np;
+}
+
+static uint32_t mir_encode_scene_rc(uint8_t *m, uint32_t k, uint32_t rc)
+{
+    m[0] = 0xF0u; m[1] = 0x7Du; m[2] = 'F'; m[3] = 'P'; m[4] = 4u; m[5] = (uint8_t)(k & 127u); m[6] = (uint8_t)(rc & 127u); m[7] = 0xF7u;
+    return 8u;
 }
 
 #endif

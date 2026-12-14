@@ -30,7 +30,7 @@
 #include <stdint.h>
 
 #ifndef PF_VERSION
-#define PF_VERSION "0.3.6"
+#define PF_VERSION "0.4.0"
 #endif
 
 /* logical buttons (the FM-1's printed labels) */
@@ -67,6 +67,12 @@ void pf_app_audio(float *left, float *right, int n);
 void pf_midi(uint8_t status, uint8_t d1, uint8_t d2);
 struct pf_vs;
 const struct pf_vs *pf_app_state(uint32_t *frame);
+/* the scenes over USB (the HD page's SCENES): k 0..PF_NSCENE-1 a stored scene, PF_SCENE_NOW the knobs */
+#define PF_NSCENE 8
+#define PF_SCENE_NOW 127
+int pf_scene_get(int k, float *v);                       /* its PF_NP values; 1: stored by hand */
+int pf_scene_put(int k, const float *v, int n);          /* n values (the rest: defaults); a slot is saved:
+                                                            0 done, 1 no free sector, 2 save failed, 3 refused */
 
 const char *plat_version(void);
 void plat_uboot(void);

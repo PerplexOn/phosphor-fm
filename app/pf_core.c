@@ -147,6 +147,46 @@ static int scenes_save(void)
 
 static const char *save_text(int rc) { return rc == 0 ? "SAVED" : rc == 1 ? "NO FREE SECTOR" : "SAVE FAILED"; }
 
+static void glide_to(const scene_t *s);
+static void hud_show(const char *a, const char *b, float bar);
+
+/* ------------------------------------------------------------------ the scenes over USB (the HD page's SCENES) */
+int pf_scene_get(int k, float *v)
+{
+    const scene_t *s = k == PF_SCENE_NOW ? (gliding ? &target : &now_s) : &scenes[k < 0 || k >= NSCENE ? 0 : k];
+    pl_memcpy(v, s->p, sizeof s->p);
+    return k >= 0 && k < NSCENE ? rec.mine[k] : 0;
+}
+
+/* a scene from the page: values out of range (or not numbers) are the default, so a file can never put a knob
+ * out of its range; a file of an older build (fewer values) gets the defaults for the rest */
+int pf_scene_put(int k, const float *v, int n)
+{
+    scene_t s, keep;
+    uint8_t was;
+    int i, rc;
+    if (k != PF_SCENE_NOW && (k < 0 || k >= NSCENE)) return 3;
+    scene_defaults(&s);
+    for (i = 0; i < n && i < PF_NP; i++) {
+        const pf_param_t *q = &pf_param[i];
+        float x = v[i];
+        if (x >= q->lo && x <= q->hi) s.p[i] = q->kind == PK_F ? x : pl_floorf(x + 0.5f);
+    }
+    if (k == PF_SCENE_NOW) {                 /* play it: it glides in like a recalled scene, nothing is stored */
+        glide_to(&s);
+        hud_show("SCENE LOADED", "", -1.0f);
+        return 0;
+    }
+    keep = scenes[k];
+    was = rec.mine[k];
+    scenes[k] = s;
+    rec.mine[k] = 1;
+    rc = scenes_save();
+    if (rc) { scenes[k] = keep; rec.mine[k] = was; }   /* not in the flash: not stored at all */
+    hud_show(save_text(rc), rc ? "" : scene_name(k), -1.0f);
+    return rc;
+}
+
 /* ------------------------------------------------------------------ performance keys (white 9..16, held) */
 enum { K_SLAM, K_WARP, K_INVERT, K_SCRAMBLE, K_DEGAUSS, K_TEAR, K_STROBE, K_BLACK, NPERF };
 static const char *const PERF_NAME[NPERF] = {"SLAM", "WARP", "INVERT", "SCRAMBLE", "DEGAUSS", "TEAR", "STROBE",
@@ -349,13 +389,18 @@ static void clock_track(uint32_t ms)
 
 
 /* ------------------------------------------------------------------ scenes: recall, dice */
-static void recall(int k)
+static void glide_to(const scene_t *sc)
 {
     int i;
-    target = scenes[k];
+    target = *sc;
     for (i = 0; i < PF_NP; i++)                         /* choices and whole numbers at once, the rest glides */
         if (pf_param[i].kind != PK_F || i == P_speed) now_s.p[i] = target.p[i];
     gliding = 1;
+}
+
+static void recall(int k)
+{
+    glide_to(&scenes[k]);
     scene_cur = k;
     hud_show(scene_name(k), "", -1.0f);
 }

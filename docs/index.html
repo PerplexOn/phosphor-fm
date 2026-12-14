@@ -137,6 +137,37 @@
   #manual a { color: var(--ph); text-underline-offset: 3px; }
   #links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 2px; }
   a.tag { text-decoration: none; }
+
+  /* ---- the scenes: a sheet like the manual, over the running picture */
+  #scenes { position: fixed; inset: 0; z-index: 10; display: none; overflow-y: auto; overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch; background: rgba(0,0,0,.9); cursor: auto;
+    padding: max(20px, env(safe-area-inset-top)) var(--pad) max(40px, env(safe-area-inset-bottom)); }
+  body.scn #scenes { display: block; }
+  body.scn { cursor: auto; }
+  body.scn #intro, body.scn #ui, body.scn .scrim { opacity: 0 !important; pointer-events: none !important; }
+  #scenes .in { max-width: 820px; margin: 0 auto; }
+  #scenes .top { position: sticky; top: calc(-1 * max(20px, env(safe-area-inset-top))); z-index: 1; display: flex; align-items: center;
+    justify-content: space-between; gap: 16px; padding: 14px 0 12px; margin-bottom: 8px; color: var(--ph);
+    background: #000; box-shadow: 0 10px 14px #000; }
+  #scenes .top svg { height: 14px; width: auto; }
+  #scenes .lead { font-size: clamp(16px, 1.9vw, 19px); line-height: 1.45; max-width: 40em; margin: 6px 0 22px; color: var(--dim); }
+  #scenes .lead b { color: var(--ink); font-weight: 600; }
+  #scenes .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  #scList { list-style: none; margin: 26px 0 0; padding: 0; border-top: 1px solid var(--line); }
+  #scList li { display: grid; grid-template-columns: 2.2em minmax(0, 1fr) auto; align-items: center; gap: 8px 14px;
+    padding: 12px 0; border-bottom: 1px solid color-mix(in srgb, var(--ph) 14%, transparent); }
+  #scList .n { color: var(--ph); font-weight: 600; font-size: 20px; }
+  #scList .nm { color: var(--ink); font-weight: 600; letter-spacing: .04em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #scList .nm small { display: block; color: var(--dim); font-weight: 400; letter-spacing: 0; font-size: 13px; }
+  #scList li.now .n { font-size: 13px; }
+  #scMsg { min-height: 1.5em; margin: 18px 0 0; color: var(--ph); }
+  #scMsg.err { color: var(--rec); }
+  #scenes .tag[disabled] { opacity: .35; cursor: not-allowed; }
+  #scenes.busy .tag { pointer-events: none; }
+  @media (max-width: 620px) {
+    #scList li { grid-template-columns: 2.2em minmax(0, 1fr); }
+    #scList li .row { grid-column: 1 / -1; }
+  }
   @media (max-width: 760px) {
     #manual dl, #manual .two { grid-template-columns: minmax(0, 1fr); }
     #manual dl > div { grid-template-columns: 7.5em minmax(0, 1fr); }
@@ -182,6 +213,7 @@
     <button class="tag" id="crt" data-caps="CRT" aria-pressed="true" title="The FM-1's scanlines on the glass (C)"></button>
     <button class="tag" id="rec" aria-pressed="false" aria-label="Record the picture as MP4" title="Record the picture as an MP4 video (R)"><span class="dot"></span><span data-caps="REC"></span></button>
     <button class="tag" id="full" data-caps="FULL" title="Full screen (F)"></button>
+    <button class="tag" id="openScn" data-caps="SCENES" title="The scenes: save, load, store (N)" aria-haspopup="dialog" aria-controls="scenes"></button>
     <button class="tag" id="openMan2" data-caps="MANUAL" title="The manual (M)" aria-haspopup="dialog" aria-controls="manual"></button>
     <a class="tag" href="https://thefirmwarehub.com/firmware/phosphorfm/" target="_blank" rel="noopener" data-caps="HUB" title="Phosphor FM on The Firmware Hub" aria-label="Phosphor FM on The Firmware Hub (opens in a new tab)"></a>
     <a class="tag" href="https://github.com/PerplexOn/phosphor-fm" target="_blank" rel="noopener" data-caps="GITHUB" title="Phosphor FM on GitHub" aria-label="Phosphor FM on GitHub (opens in a new tab)"></a>
@@ -259,6 +291,8 @@
   <h2 data-caps="SCENES"></h2>
   <p>LISSAJOUS · RUTT-ETRA · MANDALA · TUNNEL · HALFTONE · DEGAUSS · VORTEX · SCOPE <span class="d">on white keys 1–8.
     SAVE + a white key puts your picture there instead; it stays after a power-off.</span></p>
+  <p class="d"><kbd>SCENES</kbd> on this page (key N) saves scenes as files, plays a file, stores a file in one of the eight places,
+    and backs up or restores all eight. Needs Phosphor FM 1.1 or newer on the FM-1.</p>
 
   <div class="two">
    <div>
@@ -275,14 +309,30 @@
     <p>The FM-1 sends the recipe, not the pixels: this page draws the same beam at your screen's resolution. It sends no video itself: plug the monitor or projector into the device that shows this page.</p>
     <p class="d">iPad: MIDIWeb Browser app. Computer: Chrome or Edge. CONNECT, then allow MIDI with SysEx.
       <kbd>SQUARE</kbd> FM-1 picture or full screen · <kbd>CRT</kbd> scanlines · <kbd>REC</kbd> MP4 video ·
-      <kbd>FULL</kbd> full screen. Keys S, C, R, F, H (hide), M (manual).</p>
+      <kbd>FULL</kbd> full screen. Keys S, C, R, F, H (hide), M (manual), N (scenes).</p>
    </div>
    <div>
     <h2 data-caps="UPDATE MODE"></h2>
     <p>Hold <kbd>OCT−</kbd> and <kbd>OCT+</kbd> for 5 seconds while powering on. The FM-1 also goes there after two failed starts. From there you install Phosphor FM again, another firmware, or M-VAVE's original.</p>
    </div>
   </div>
-  <p class="end">Phosphor FM 1.0 · GPL-3.0 · <a href="https://github.com/PerplexOn/phosphor-fm" target="_blank" rel="noopener">github.com/PerplexOn/phosphor-fm</a></p>
+  <p class="end">Phosphor FM 1.1 · GPL-3.0 · <a href="https://github.com/PerplexOn/phosphor-fm" target="_blank" rel="noopener">github.com/PerplexOn/phosphor-fm</a></p>
+ </div>
+</div>
+<div id="scenes" role="dialog" aria-modal="true" aria-labelledby="scnTitle" tabindex="-1">
+ <div class="in">
+  <div class="top"><span data-caps="SCENES" id="scnTitle" aria-label="Scenes"></span>
+    <button class="tag" id="closeScn" data-caps="CLOSE" title="Close (Esc)"></button></div>
+  <p class="lead">The eight scenes on your FM-1. <b>Save</b> one as a file, <b>play</b> a file right away, or
+    <b>store</b> it in one of the eight places. A backup holds all eight. Files are small and plain, so you can share them.</p>
+  <div class="row">
+    <button class="tag" id="scBackup" data-caps="BACKUP ALL 8" title="Save all eight scenes in one file"></button>
+    <button class="tag" id="scRestore" data-caps="RESTORE ALL 8" title="Replace all eight scenes on the FM-1 with a backup file"></button>
+    <button class="tag" id="scPlay" data-caps="PLAY A FILE" title="Play a scene file now, without storing it"></button>
+  </div>
+  <ol id="scList" aria-label="The scenes on the FM-1"></ol>
+  <p id="scMsg" role="status" aria-live="polite"></p>
+  <input type="file" id="scFile" accept=".json,application/json" hidden>
  </div>
 </div>
 <div id="tally" role="status" aria-live="polite"><span class="dot"></span><span id="tallyText">REC 0:00</span></div>
@@ -295,6 +345,8 @@
  *   hello   F0 7D 'F' 'S' 30 F7   about once a second; the FM-1 streams for 3 s after each
  *   state   F0 7D 'F' 'S' 32 ver f_lo f_hi {v_lo v_hi} x 92 F7
  *   name    F0 7D 'F' 'L' 01 F7 -> F0 7D 'F' 'L' 01 name 00 F7
+ *   scenes  F0 7D 'F' 'P' 01 F7 -> nine of F0 7D 'F' 'P' 02 k flags np {5 bytes a value} F7 (k 0..7, 7F the knobs)
+ *           F0 7D 'F' 'P' 03 k np {values} F7 -> F0 7D 'F' 'P' 04 k rc F7 (k 0..7 store, 7F play; 1.1 and later)
  * GPL-3.0-only. */
 
 // --- decoder (pure; tested by test-params.mjs) ------------------------------------------------ DECODER BEGIN
@@ -335,6 +387,12 @@ function decode(m) {
     for (let i = 5; i < m.length && m[i] !== 0 && m[i] !== 0xF7; i++) s += String.fromCharCode(m[i]);
     return { info: s.trim() };
   }
+  if (m[3] === 0x50 && m[4] === 0x02 && m.length === 9 + 5 * m[7]) {
+    const values = [];
+    for (let i = 0; i < m[7]; i++) values.push(f32From(m, 8 + 5 * i));
+    return { scene: { k: m[5], mine: m[6] & 1, values } };
+  }
+  if (m[3] === 0x50 && m[4] === 0x04 && m.length === 8) return { sceneRc: { k: m[5], rc: m[6] } };
   if (m[3] !== 0x53 || m[4] !== 0x32) return null;
   if (m[5] !== PACK_VERSION) return { version: m[5] };
   if (m.length !== 9 + 2 * FIELDS.length) return null;
@@ -346,6 +404,37 @@ function decode(m) {
   s.tt_hi = Math.round(s.tt_hi);
   s.tt = s.tt_hi * 16 + s.tt_lo;
   return { frame: m[6] | m[7] << 7, s };
+}
+// the scenes: a value is a float's 32 bits as 5 bytes of 7 (low first), so it comes back exact
+const ASK_SCENES = [0xF0, 0x7D, 0x46, 0x50, 0x01, 0xF7];
+const SCENE_NOW = 0x7F;
+const FACTORY_NAMES = ["LISSAJOUS", "RUTT-ETRA", "MANDALA", "TUNNEL", "HALFTONE", "DEGAUSS", "VORTEX", "SCOPE"];
+function f32From(m, at) {
+  const u = (m[at] | m[at + 1] << 7 | m[at + 2] << 14 | m[at + 3] << 21 | (m[at + 4] & 15) << 28) >>> 0;
+  const dv = new DataView(new ArrayBuffer(4)); dv.setUint32(0, u); return dv.getFloat32(0);
+}
+// a scene for the FM-1 (k 0..7: store it there, SCENE_NOW: play it)
+function encodeScene(k, values) {
+  const m = [0xF0, 0x7D, 0x46, 0x50, 0x03, k & 127, values.length], dv = new DataView(new ArrayBuffer(4));
+  for (const v of values) {
+    dv.setFloat32(0, v); const u = dv.getUint32(0);
+    m.push(u & 127, u >>> 7 & 127, u >>> 14 & 127, u >>> 21 & 127, u >>> 28);
+  }
+  m.push(0xF7);
+  return Uint8Array.from(m);
+}
+// scene files: plain JSON, values by name, so a file of another version keeps what both know
+// { "format": "phosphor-fm-scenes", "version": 1, "scenes": [ { "name": ..., "values": { "xs": 0, ... } } ] }
+function sceneFile(list) {                         // list: [{ name, values (DEF order) }]
+  return JSON.stringify({ format: "phosphor-fm-scenes", version: 1, scenes: list.map(({ name, values }) => ({
+    name, values: Object.fromEntries(DEF.map((d, i) => [d[0], values[i] ?? d[6]])) })) }, null, 1);
+}
+function readSceneFile(text) {                     // -> [{ name, values (DEF order) }], or throws
+  let j;
+  try { j = JSON.parse(text); } catch (e) { throw new Error("not a scene file"); }
+  if (!j || j.format !== "phosphor-fm-scenes" || !Array.isArray(j.scenes) || !j.scenes.length) throw new Error("not a Phosphor FM scene file");
+  return j.scenes.map((sc, n) => ({ name: String(sc.name || "SCENE " + (n + 1)).toUpperCase().slice(0, 24),
+    values: DEF.map((d) => { const v = Number(sc.values?.[d[0]]); return Number.isFinite(v) && v >= d[4] && v <= d[5] ? Math.fround(v) : d[6]; }) }));
 }
 // bytes as they arrive (whole messages or pieces) -> whole F0..F7 messages
 function splitter(onMessage) {
@@ -1039,6 +1128,7 @@ void main(){ float m = 0.0;
     if (!r) return;
     if (r.info !== undefined) { firmware = r.info; status(); return; }
     if (r.version !== undefined) { badVersion = r.version; status(); return; }
+    if (r.scene || r.sceneRc) { scn.got(r); return; }
     badVersion = 0;
     const fresh = stFrame < 0 || !live();
     if (fresh) clearNext = true;                    // a fresh start: no stale demo trails
@@ -1078,7 +1168,7 @@ void main(){ float m = 0.0;
 
   // ---- the controls: a tap (or a still mouse) hides them, a tap brings them back; keys F, S, C, L, H on a Mac
   let idle = 0;
-  const poke = () => { body.classList.remove("hide"); clearTimeout(idle); idle = setTimeout(() => { if (live() && !body.classList.contains("man")) body.classList.add("hide"); }, 4000); };
+  const poke = () => { body.classList.remove("hide"); clearTimeout(idle); idle = setTimeout(() => { if (live() && !body.classList.contains("man") && !body.classList.contains("scn")) body.classList.add("hide"); }, 4000); };
   body.classList.add("ready");
   const full = () => {
     const d = document, el = d.documentElement;
@@ -1097,6 +1187,7 @@ void main(){ float m = 0.0;
   const manOpen = () => body.classList.contains("man");
   const setMan = (v) => {
     if (v === manOpen()) return;
+    if (v && body.classList.contains("scn")) setScn(false);
     body.classList.toggle("man", v);
     if (v) { manFrom = document.activeElement; body.classList.remove("hide"); clearTimeout(idle); $("manual").scrollTop = 0; $("manual").focus({ preventScroll: true }); }
     else { manFrom?.focus?.({ preventScroll: true }); poke(); }
@@ -1104,14 +1195,162 @@ void main(){ float m = 0.0;
   $("openMan").onclick = $("openMan2").onclick = (e) => { e.stopPropagation(); setMan(true); };
   $("closeMan").onclick = (e) => { e.stopPropagation(); setMan(false); };
   $("manual").addEventListener("click", (e) => e.stopPropagation());
+
+  // ---- the scenes: read from the FM-1, saved as files, played or stored from files (firmware 1.1 and later).
+  // A sheet like the manual; the picture, MIDI and a recording go on underneath.
+  const scn = {
+    list: [], now: null, wait: null,
+    open() { return body.classList.contains("scn"); },
+    msg(t, err) { const e = $("scMsg"); e.textContent = t; e.classList.toggle("err", !!err); },
+    busy(b) { $("scenes").classList.toggle("busy", b); },
+    name(k) { const s = this.list[k]; return s ? (s.mine ? "PATCH " + (k + 1) : FACTORY_NAMES[k]) : FACTORY_NAMES[k]; },
+    ready() { return live() && outs.length > 0; },
+    got(r) {                                       // from the feed
+      if (r.scene) {
+        if (r.scene.k === SCENE_NOW) this.now = r.scene; else if (r.scene.k < 8) this.list[r.scene.k] = r.scene;
+        if (this.wait?.kind === "read" && this.list.filter(Boolean).length === 8 && this.now) this.done(true);
+      } else if (this.wait?.kind === "rc" && r.sceneRc.k === this.wait.k) this.done(r.sceneRc.rc);
+    },
+    done(v) { const w = this.wait; if (!w) return; this.wait = null; clearTimeout(w.timer); w.resolve(v); },
+    ask(kind, k, msg, ms) {
+      if (this.wait) this.done(null);
+      return new Promise((resolve) => {
+        this.wait = { kind, k, resolve, timer: setTimeout(() => this.done(null), ms) };
+        send(msg);
+      });
+    },
+    async read() {
+      this.list = []; this.now = null;
+      const ok = await this.ask("read", 0, ASK_SCENES, 4000);
+      this.draw();
+      return ok === true;
+    },
+    async put(k, values) {
+      const rc = await this.ask("rc", k, encodeScene(k, values), 4000);
+      return rc;
+    },
+    draw() {
+      const ol = $("scList"), ok = this.ready() && this.list.filter(Boolean).length === 8;
+      const row = (n, nm, sub, btns, cls) => '<li' + (cls ? ' class="' + cls + '"' : '') + '><span class="n">' + n + '</span><span class="nm">' + nm +
+        (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="row">' + btns + '</span></li>';
+      const b = (act, k, cap, title) => '<button class="tag" data-act="' + act + '" data-k="' + k + '" title="' + title + '"' + (ok ? '' : ' disabled') + '>' + capsSVG(cap, 2) + '</button>';
+      let h = row("NOW", "THE KNOBS NOW", "what the FM-1 shows", b("savenow", 127, "SAVE", "Save the picture as it is now as a file"), "now");
+      for (let k = 0; k < 8; k++) h += row(k + 1, this.name(k), this.list[k] ? (this.list[k].mine ? "stored by hand" : "factory scene") : "",
+        b("play", k, "PLAY", "Play this scene on the FM-1") + b("save", k, "SAVE", "Save this scene as a file") + b("store", k, "STORE A FILE", "Replace this scene with a scene file"));
+      ol.innerHTML = h;
+      for (const id of ["scBackup", "scRestore", "scPlay"]) $(id).disabled = !ok;
+    },
+    async show() {
+      if (!this.ready()) { this.list = []; this.draw(); this.msg("Connect the FM-1 first (CONNECT on the start page).", true); return; }
+      this.busy(true); this.msg("Reading the scenes from the FM-1 …");
+      const ok = await this.read();
+      this.busy(false);
+      this.msg(ok ? "" : "The FM-1 did not answer. The scenes need Phosphor FM 1.1 or newer on the FM-1.", !ok);
+    },
+    pick() {                                       // a file -> its scenes, or null
+      return new Promise((resolve) => {
+        const inp = $("scFile");
+        inp.value = "";
+        inp.onchange = async () => {
+          const f = inp.files[0];
+          if (!f) return resolve(null);
+          try { resolve(readSceneFile(await f.text())); } catch (e) { this.msg(f.name + ": " + e.message + ".", true); resolve(null); }
+        };
+        inp.click();
+      });
+    },
+    fileName(what) {
+      const d = new Date(), z = (n) => String(n).padStart(2, "0");
+      return "Phosphor FM " + what + " " + d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + ".json";
+    },
+    async saveFile(list, what) {
+      const name = this.fileName(what), blob = new Blob([sceneFile(list)], { type: "application/json" });
+      if (window.showSaveFilePicker && !matchMedia("(pointer: coarse)").matches) {
+        try {
+          const h = await showSaveFilePicker({ suggestedName: name, id: "phosphor-fm-scenes", types: [{ description: "Phosphor FM scenes", accept: { "application/json": [".json"] } }] });
+          const w = await h.createWritable(); await w.write(blob); await w.close();
+          this.msg("Saved: " + h.name); return;
+        } catch (e) { if (e.name === "AbortError") return; }
+      }
+      const file = new File([blob], name, { type: "application/json" });
+      if (matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: "Phosphor FM scenes" }); this.msg("Saved: " + name); return; } catch (e) { if (e.name === "AbortError") return; }
+      }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      this.msg("Saved: " + name);
+    },
+    rcText(rc) { return rc === 0 ? "" : rc === 1 ? "no free flash sector" : rc === 2 ? "the flash write failed" : rc === 3 ? "refused" : "no answer from the FM-1"; },
+    async act(act, k) {
+      if (act === "play") { send([0x90, 36 + k, 100]); setTimeout(() => send([0x80, 36 + k, 0]), 60); this.msg("Playing " + this.name(k) + "."); return; }
+      if (act === "save") return this.saveFile([{ name: this.name(k), values: this.list[k].values }], "scene " + (k + 1) + " " + this.name(k));
+      if (act === "savenow") {
+        this.busy(true); await this.read(); this.busy(false);
+        if (!this.now) return this.msg("The FM-1 did not answer.", true);
+        return this.saveFile([{ name: "SCENE", values: this.now.values }], "scene");
+      }
+      if (act === "store") {
+        const f = await this.pick();
+        if (!f) return;
+        this.busy(true); this.msg("Storing " + f[0].name + " in place " + (k + 1) + " …");
+        const rc = await this.put(k, f[0].values);
+        await this.read(); this.busy(false);
+        this.msg(rc === 0 ? f[0].name + " is stored in place " + (k + 1) + (f.length > 1 ? " (the first of the " + f.length + " scenes in the file)." : ".") : "Not stored: " + this.rcText(rc) + ".", rc !== 0);
+        return;
+      }
+    },
+    async backup() { this.saveFile(this.list.map((s, k) => ({ name: this.name(k), values: s.values })), "scenes backup"); },
+    async restore() {
+      const f = await this.pick();
+      if (!f) return;
+      if (f.length < 8) return this.msg("This file holds " + f.length + " scene" + (f.length > 1 ? "s" : "") + ", a backup holds 8. To store one scene, use STORE A FILE in its place.", true);
+      if (!confirm("Replace all eight scenes on the FM-1 with this backup?")) return;
+      this.busy(true);
+      for (let k = 0; k < 8; k++) {
+        this.msg("Restoring " + (k + 1) + " of 8 …");
+        const rc = await this.put(k, f[k].values);
+        if (rc !== 0) { await this.read(); this.busy(false); return this.msg("Stopped at place " + (k + 1) + ": " + this.rcText(rc) + ".", true); }
+      }
+      await this.read(); this.busy(false);
+      this.msg("All eight scenes restored.");
+    },
+    async playFile() {
+      const f = await this.pick();
+      if (!f) return;
+      const rc = await this.put(SCENE_NOW, f[0].values);
+      this.msg(rc === 0 ? "Playing " + f[0].name + " (not stored; to keep it, hold SAVE on the FM-1 and press a scene key)." : "Not played: " + this.rcText(rc) + ".", rc !== 0);
+    },
+  };
+  let scnFrom = null;
+  const setScn = (v) => {
+    if (v === scn.open()) return;
+    if (v) setMan(false);
+    body.classList.toggle("scn", v);
+    if (v) { scnFrom = document.activeElement; body.classList.remove("hide"); clearTimeout(idle); $("scenes").scrollTop = 0; $("scenes").focus({ preventScroll: true }); scn.show(); }
+    else { scnFrom?.focus?.({ preventScroll: true }); poke(); }
+  };
+  $("openScn").onclick = (e) => { e.stopPropagation(); setScn(true); };
+  $("closeScn").onclick = (e) => { e.stopPropagation(); setScn(false); };
+  $("scenes").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const t = e.target.closest("button[data-act]");
+    if (t && !t.disabled) scn.act(t.dataset.act, +t.dataset.k);
+  });
+  $("scBackup").onclick = () => scn.backup();
+  $("scRestore").onclick = () => scn.restore();
+  $("scPlay").onclick = () => scn.playFile();
+  scn.draw();
   $("intro").addEventListener("click", (e) => { if (e.target.id === "intro") body.classList.add("hide"); });
   cv.addEventListener("click", () => { if (body.classList.contains("hide")) poke(); else body.classList.add("hide"); });
   addEventListener("mousemove", poke);
   addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
     if (manOpen()) { if (k === "escape" || k === "m") setMan(false); return; }   // (reading: the keys belong to the manual)
+    if (scn.open()) { if (k === "escape" || k === "n") setScn(false); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (k === "m") setMan(true); else if (k === "f") full(); else if (k === "s") setSquare(!square); else if (k === "c") setCrt(!crt); else if (k === "r") rec.toggle();
+    if (k === "m") setMan(true); else if (k === "n") setScn(true); else if (k === "f") full(); else if (k === "s") setSquare(!square); else if (k === "c") setCrt(!crt); else if (k === "r") rec.toggle();
     else if (k === "h") body.classList.toggle("hide");
   });
   document.addEventListener("visibilitychange", async () => {

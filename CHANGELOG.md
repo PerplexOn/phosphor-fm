@@ -2,6 +2,14 @@
 
 Newest first. A release's section is used as its notes (the heading is the version, e.g. `## 1.0.0`).
 
+## 1.1.0
+
+- **Scenes on the HD page:** a new SCENES sheet (key N) reads the eight scenes from the FM-1. Save one as a file,
+  play a file right away, store a file in one of the eight places, or back up and restore all eight at once.
+  Values travel exact (every bit of each number), over the same USB cable as the picture. Scene files are plain
+  JSON and can be shared; a file from another version keeps every value both versions know.
+- New SysEx for this (documented in `firmware/phosphor/fm1_mirror.h`); the picture stream is unchanged.
+
 ## 1.0.0
 
 First release. A video synthesizer for the FM-1 (it makes pictures, not sound), inspired by the analog video synthesizers of the 1970s and the Rutt-Etra scan processor: the firmware draws a simulated electron beam on a phosphor tube

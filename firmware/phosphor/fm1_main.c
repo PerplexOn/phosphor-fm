@@ -298,12 +298,38 @@ static void par_send(uint32_t m)
     (void)mir_put(par_msg, pf_pack(par_msg, s, f));
 }
 
+/* the scenes for the HD page: asked for, they go out one per idle moment the ring has room (all nine are more than
+ * the ring holds); a scene from the page is played or stored at once and answered */
+static uint8_t sc_next = 0xFFu;              /* the next one to send: 0..7, 8 the knobs, FF none */
+static uint8_t sc_msg[MIR_SC_LEN(PF_NP)];
+static float sc_v[PF_NP];
+
+static void sc_pump(void)
+{
+    uint32_t k;
+    int fl;
+    if (sc_next == 0xFFu) return;
+    if (!usb.config) { sc_next = 0xFFu; return; }
+    k = sc_next < PF_NSCENE ? sc_next : PF_SCENE_NOW;
+    fl = pf_scene_get((int)k, sc_v);
+    if (!mir_put(sc_msg, mir_encode_scene(sc_msg, k, fl > 0 ? 1u : 0u, sc_v, PF_NP))) return;   /* full: later */
+    sc_next = sc_next < PF_NSCENE ? (uint8_t)(sc_next + 1u) : 0xFFu;
+}
+
 static void mir_rx(uint32_t m)               /* a viewer's request (else the frame stays for ota_service) */
 {
     const uint8_t *p;
-    uint32_t n;
+    uint32_t n, k;
     int r;
     if (!ota_frame_get(&p, &n)) return;
+    if (mir_sc_ask(p, n)) { ota_frame_done(); sc_next = 0; return; }
+    r = mir_decode_scene(p, n, &k, sc_v, PF_NP);
+    if (r >= 0) {
+        ota_frame_done();
+        r = pf_scene_put((int)k, sc_v, r);
+        (void)mir_put(sc_msg, mir_encode_scene_rc(sc_msg, k, (uint32_t)r));
+        return;
+    }
     r = mir_parse(p, n);
     if (r == MIR_NONE) return;
     ota_frame_done();
@@ -705,6 +731,7 @@ static void pf_fm1_main(void)
         }
         host_service(m);                         /* the audio interface, when the port hosts one; MIDI in */
         mir_rx(m);                               /* a mirror viewer's hello (before the installer looks) */
+        sc_pump();                               /* the scenes the HD page asked for */
         ota_service();                           /* the installer's handshake */
         if (usb.ota_req) {                       /* and its update: commits and resets, or comes back */
             usb.ota_req = 0;
