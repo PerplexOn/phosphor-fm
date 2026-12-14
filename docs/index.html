@@ -159,7 +159,6 @@
   #scList .n { color: var(--ph); font-weight: 600; font-size: 20px; }
   #scList .nm { color: var(--ink); font-weight: 600; letter-spacing: .04em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #scList .nm small { display: block; color: var(--dim); font-weight: 400; letter-spacing: 0; font-size: 13px; }
-  #scList li.now .n { font-size: 13px; }
   #scMsg { min-height: 1.5em; margin: 18px 0 0; color: var(--ph); }
   #scMsg.err { color: var(--rec); }
   #scenes .tag[disabled] { opacity: .35; cursor: not-allowed; }
@@ -208,7 +207,6 @@
   <span id="small" aria-hidden="true"></span>
   <span id="status">DEMO</span>
   <span id="keys">
-    <button class="tag" id="reconnect" data-caps="CONNECT" aria-label="Connect again"></button>
     <button class="tag" id="square" data-caps="SQUARE" aria-pressed="false" title="The FM-1's square picture, or the whole screen (S)"></button>
     <button class="tag" id="crt" data-caps="CRT" aria-pressed="true" title="The FM-1's scanlines on the glass (C)"></button>
     <button class="tag" id="rec" aria-pressed="false" aria-label="Record the picture as MP4" title="Record the picture as an MP4 video (R)"><span class="dot"></span><span data-caps="REC"></span></button>
@@ -1177,7 +1175,7 @@ void main(){ float m = 0.0;
   };
   const setSquare = (v) => { square = v; clearNext = true; try { localStorage.phSquare = v ? "1" : "0"; } catch (e) {} status(); };
   const setCrt = (v) => { crt = v; try { localStorage.phCrt = v ? "1" : "0"; } catch (e) {} status(); };
-  $("connect").onclick = $("reconnect").onclick = (e) => { e.stopPropagation(); connect(); };
+  $("connect").onclick = (e) => { e.stopPropagation(); connect(); };
   $("full").onclick = (e) => { e.stopPropagation(); full(); body.classList.add("hide"); };
   $("square").onclick = (e) => { e.stopPropagation(); setSquare(!square); };
   $("crt").onclick = (e) => { e.stopPropagation(); setCrt(!crt); };
@@ -1199,7 +1197,7 @@ void main(){ float m = 0.0;
   // ---- the scenes: read from the FM-1, saved as files, played or stored from files (firmware 1.1 and later).
   // A sheet like the manual; the picture, MIDI and a recording go on underneath.
   const scn = {
-    list: [], now: null, wait: null,
+    list: [], wait: null,
     open() { return body.classList.contains("scn"); },
     msg(t, err) { const e = $("scMsg"); e.textContent = t; e.classList.toggle("err", !!err); },
     busy(b) { $("scenes").classList.toggle("busy", b); },
@@ -1207,8 +1205,8 @@ void main(){ float m = 0.0;
     ready() { return live() && outs.length > 0; },
     got(r) {                                       // from the feed
       if (r.scene) {
-        if (r.scene.k === SCENE_NOW) this.now = r.scene; else if (r.scene.k < 8) this.list[r.scene.k] = r.scene;
-        if (this.wait?.kind === "read" && this.list.filter(Boolean).length === 8 && this.now) this.done(true);
+        if (r.scene.k < 8) this.list[r.scene.k] = r.scene;
+        if (this.wait?.kind === "read" && this.list.filter(Boolean).length === 8) this.done(true);
       } else if (this.wait?.kind === "rc" && r.sceneRc.k === this.wait.k) this.done(r.sceneRc.rc);
     },
     done(v) { const w = this.wait; if (!w) return; this.wait = null; clearTimeout(w.timer); w.resolve(v); },
@@ -1220,7 +1218,7 @@ void main(){ float m = 0.0;
       });
     },
     async read() {
-      this.list = []; this.now = null;
+      this.list = [];
       const ok = await this.ask("read", 0, ASK_SCENES, 4000);
       this.draw();
       return ok === true;
@@ -1234,7 +1232,7 @@ void main(){ float m = 0.0;
       const row = (n, nm, sub, btns, cls) => '<li' + (cls ? ' class="' + cls + '"' : '') + '><span class="n">' + n + '</span><span class="nm">' + nm +
         (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="row">' + btns + '</span></li>';
       const b = (act, k, cap, title) => '<button class="tag" data-act="' + act + '" data-k="' + k + '" title="' + title + '"' + (ok ? '' : ' disabled') + '>' + capsSVG(cap, 2) + '</button>';
-      let h = row("NOW", "THE KNOBS NOW", "what the FM-1 shows", b("savenow", 127, "SAVE", "Save the picture as it is now as a file"), "now");
+      let h = "";
       for (let k = 0; k < 8; k++) h += row(k + 1, this.name(k), this.list[k] ? (this.list[k].mine ? "stored by hand" : "factory scene") : "",
         b("play", k, "PLAY", "Play this scene on the FM-1") + b("save", k, "SAVE", "Save this scene as a file") + b("store", k, "STORE A FILE", "Replace this scene with a scene file"));
       ol.innerHTML = h;
@@ -1286,11 +1284,6 @@ void main(){ float m = 0.0;
     async act(act, k) {
       if (act === "play") { send([0x90, 36 + k, 100]); setTimeout(() => send([0x80, 36 + k, 0]), 60); this.msg("Playing " + this.name(k) + "."); return; }
       if (act === "save") return this.saveFile([{ name: this.name(k), values: this.list[k].values }], "scene " + (k + 1) + " " + this.name(k));
-      if (act === "savenow") {
-        this.busy(true); await this.read(); this.busy(false);
-        if (!this.now) return this.msg("The FM-1 did not answer.", true);
-        return this.saveFile([{ name: "SCENE", values: this.now.values }], "scene");
-      }
       if (act === "store") {
         const f = await this.pick();
         if (!f) return;
