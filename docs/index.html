@@ -466,7 +466,7 @@ function blend(a, b, t) {
 {
   const $ = (id) => document.getElementById(id), body = document.body, cv = $("cv");
   const gl = cv.getContext("webgl2", { antialias: false, depth: false, alpha: false, premultipliedAlpha: false, powerPreference: "high-performance" });
-  let midi = null, outs = [], firmware = "", lastNames = "", helloTimer = 0, square = false, crt = true;
+  let midi = null, outs = [], portNames = "", heard = 0, heardSx = 0, midiT0 = 0, firmware = "", lastNames = "", helloTimer = 0, square = false, crt = true;
   let st = null, stFrame = -1, lastPacket = -1e9, packets = 0, pps = 0, frames = 0, fps = 0, badVersion = 0;
   let clearNext = true;
   try { square = localStorage.phSquare === "1"; crt = localStorage.phCrt !== "0"; } catch (e) {}
@@ -480,7 +480,9 @@ function blend(a, b, t) {
     if (rec.on) s = "Recording " + rec.label + "  ·  " + s;
     if (performance.now() < noteUntil) s = noteText;
     $("status").textContent = s;
-    if (midi) $("note").textContent = live() ? "" : outs.length ? "Connected. Waiting for Phosphor FM to stream." : "No FM-1 among the MIDI devices. Check the cable.";
+    if (midi) $("note").textContent = live() ? "" : !outs.length ? "No MIDI devices. Check the cable. (" + portNames + ")" :
+      performance.now() - midiT0 < 4000 ? "Connected. Waiting for Phosphor FM to stream." :
+      "No picture from the FM-1 yet. MIDI " + portNames + "  ·  heard " + heard + " messages, " + heardSx + " SysEx.";
     body.classList.toggle("live", live());
     $("square").setAttribute("aria-pressed", String(square));
     $("crt").setAttribute("aria-pressed", String(crt));
@@ -1140,11 +1142,15 @@ void main(){ float m = 0.0;
   function send(msg) { for (const o of outs) try { o.send(msg); } catch (e) {} }
   function pickPorts() {
     const allOut = [...midi.outputs.values()], allIn = [...midi.inputs.values()];
-    outs = allOut.filter((p) => FM1.test(p.name));
-    let ins = allIn.filter((p) => FM1.test(p.name));
-    if (!outs.length && allOut.length === 1) outs = allOut;
-    if (!ins.length && allIn.length === 1) ins = allIn;
-    for (const p of allIn) p.onmidimessage = ins.includes(p) ? (e) => feed(e.data) : null;
+    // by name first; a Mac can list the FM-1 under another name (an older name kept in Audio MIDI Setup, a hub's):
+    // then every port. Only Phosphor FM answers the hello, so asking all of them is harmless.
+    outs = allOut.filter((p) => p.state !== "disconnected" && FM1.test(p.name));
+    let ins = allIn.filter((p) => p.state !== "disconnected" && FM1.test(p.name));
+    if (!outs.length) outs = allOut.filter((p) => p.state !== "disconnected");
+    if (!ins.length) ins = allIn.filter((p) => p.state !== "disconnected");
+    portNames = "out: " + (allOut.map((p) => p.name + (p.state === "disconnected" ? " (off)" : "")).join(", ") || "none") +
+      "  ·  in: " + (allIn.map((p) => p.name + (p.state === "disconnected" ? " (off)" : "")).join(", ") || "none");
+    for (const p of allIn) p.onmidimessage = ins.includes(p) ? (e) => { heard++; if (e.data[0] === 0xF0) heardSx++; feed(e.data); } : null;
     const names = outs.map((p) => p.id).join("|");
     if (names !== lastNames) { lastNames = names; firmware = ""; send(ASK_INFO); }
     send(HELLO);
@@ -1158,6 +1164,7 @@ void main(){ float m = 0.0;
     try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
     catch (e) { $("note").textContent = "MIDI access denied. Please allow it, with SysEx, and reload."; return; }
     $("connect").innerHTML = capsSVG("WAITING", 2); $("connect").classList.remove("primary");
+    midiT0 = performance.now();
     midi.onstatechange = () => setTimeout(pickPorts, 300);
     pickPorts();
     clearInterval(helloTimer);
